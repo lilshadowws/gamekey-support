@@ -1,11 +1,11 @@
 # RB40 Studio
 
-A web app that customizes the **Raven Boy RB40** (40%, tri-mode) over its USB cable: keys, layouts, macros and lighting.
+A web app that customizes the **Raven Boy RB40** (40%, tri-mode) over USB or Bluetooth: keys, layouts, macros and lighting.
 Settings are written to the keyboard itself, so nothing has to keep running afterwards.
 
 ## Use it
 
-1. Plug the keyboard in with a USB data cable. It can't be changed over 2.4G or Bluetooth.
+1. Plug the keyboard in with a USB data cable, or connect it by Bluetooth. The 2.4G receiver is untested.
 2. Open the app in **Chrome or Edge** on a computer (Firefox and Safari have no USB keyboard access).
    The build is a single file, `dist/index.html`, which also works when opened straight from disk.
 3. Press **Connect** and choose RB40. The first connection saves a backup called "Before using this app".
@@ -28,6 +28,8 @@ Read from a real keyboard (USB ID `28E9:CB6F`) on 23 December 2026:
 - VIA protocol 12 on the raw HID interface (usage page `FF60`, usage `61`), 6 layers of 4 x 11, 16 macros in 2220 bytes
 - brightness, effect, speed and one colour on VIA channel 3
 - it does not answer Vial commands
+
+Reported by the owner on the same day: the app works over Bluetooth too.
 
 Not confirmed yet:
 

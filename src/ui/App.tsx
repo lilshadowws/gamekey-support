@@ -321,13 +321,13 @@ function Welcome({ busy, status, onConnect, onDemo }: { busy: boolean; status: S
         <button type="button" class="ghost big" disabled={busy} onClick={onDemo}>Try the demo</button>
       </div>
       {supported
-        ? <p class="hint">Use the USB cable, not 2.4G or Bluetooth.</p>
+        ? <p class="hint">Connect by USB cable or Bluetooth.</p>
         : <p class="problem" role="alert">Open this page in Chrome or Edge on a computer.</p>}
       {status && <p class={status.kind === 'error' ? 'problem' : 'hint'} role="status">{status.text}</p>}
       <Board codes={FACTORY_LAYERS[0]} legends="us" label="The RB40 keyboard" />
       <details>
         <summary>RB40 not in the list?</summary>
-        <p class="hint">Try another USB-C cable, since some only charge. Unplug the 2.4G receiver, and close VIA if it's open.</p>
+        <p class="hint">Try the USB cable. If you already are, try another one, since some only charge. Unplug the 2.4G receiver, and close VIA if it's open.</p>
       </details>
     </main>
   );
