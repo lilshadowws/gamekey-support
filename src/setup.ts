@@ -108,13 +108,13 @@ export function withSecondLayout(keymap: number[][], switchIndex: number): numbe
 
 /**
  * Puts another setup's layout 1 beside the first one's, as layout 2. One key, in
- * the same place on both main layers, jumps between them. Lights and macros stay
+ * the same place on both Fn layers, jumps between them. Lights and macros stay
  * the first one's.
  */
 export function joinLayouts(first: Setup, second: Setup, switchIndex: number): Setup {
   return {
     ...first,
-    keymap: withSwitch([...first.keymap.slice(0, LAYERS_PER_LAYOUT).map((l) => [...l]), ...asSecond(second.keymap)], 0, switchIndex),
+    keymap: withSwitch([...first.keymap.slice(0, LAYERS_PER_LAYOUT).map((l) => [...l]), ...asSecond(second.keymap)], 1, switchIndex),
     knob: [
       ...first.knob.slice(0, LAYERS_PER_LAYOUT),
       ...asSecond(second.knob.map((k) => [k.left, k.right])).map(([left, right]) => ({ left, right })),

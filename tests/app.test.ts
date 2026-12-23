@@ -262,12 +262,12 @@ describe('presets', () => {
     const [both, standard, gaming] = PRESETS.map((p) => p.setup);
     expect([both, standard, gaming].map((s) => s.keymap.length)).toEqual([6, 6, 6]);
     expect(KEYS.some((k) => k.index === SWITCH_KEY)).toBe(true);
-    // The switch key was empty in both layouts.
-    expect([standard.keymap[0][SWITCH_KEY], gaming.keymap[0][SWITCH_KEY]]).toEqual([0, 0]);
-    expect(switchKeys(both.keymap)).toEqual({ toSecond: [0, SWITCH_KEY], toFirst: [3, SWITCH_KEY] });
+    // It is AltGr in both layouts, stays that, and was empty with Fn held. Right Space is Fn in both.
+    for (const s of [standard, gaming]) expect([s.keymap[0][SWITCH_KEY], s.keymap[1][SWITCH_KEY]]).toEqual([0xe6, 0]);
+    expect([both.keymap[0], both.keymap[3]].map((l) => [l[SWITCH_KEY], l[38]])).toEqual([[0xe6, 0x412c], [0xe6, 0x442c]]);
+    expect(switchKeys(both.keymap)).toEqual({ toSecond: [1, SWITCH_KEY], toFirst: [4, SWITCH_KEY] });
     const differs = (a: number[], b: number[]) => a.flatMap((c, i) => (c === b[i] ? [] : [i]));
-    expect(differs(both.keymap[0], standard.keymap[0])).toEqual([SWITCH_KEY]);
-    expect(both.keymap.slice(1, 3)).toEqual(standard.keymap.slice(1, 3));
+    expect([0, 1, 2].map((l) => differs(both.keymap[l], standard.keymap[l]))).toEqual([[], [SWITCH_KEY], []]);
     // Gaming is the same but for the switch and its Fn keys, which now open its own Fn layers.
     const changed = [0, 1, 2].flatMap((l) => differs(both.keymap[l + 3], gaming.keymap[l]).map((i) => [gaming.keymap[l][i], both.keymap[l + 3][i]]));
     expect(changed).toEqual([[0x5221, 0x5224], [0x412c, 0x442c], [0x5221, 0x5224], [0, 0x5200], [0x5222, 0x5225]]);

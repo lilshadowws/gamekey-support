@@ -279,8 +279,8 @@ await check('loads the built-in presets', async () => {
   assert.deepEqual(await page.evaluate(() => [__kb.map[1], __kb.map[43], __kb.map[2 * 44]]), [0x14, 0x5221, 0x3a]);
   await preset('Standard + Gaming').getByRole('button', { name: 'Load' }).click();
   await status('“Standard + Gaming” is on the keyboard');
-  assert.deepEqual(await page.evaluate(() => [__kb.map[42], __kb.map[3 * 44 + 42], __kb.map[3 * 44 + 12], __kb.map[3 * 44 + 41]]), [0x5203, 0x5200, 0x14, 0x5224]);
-  await page.getByText('Press ↓ to switch, and ↓ to go back.').waitFor();
+  assert.deepEqual(await page.evaluate(() => [__kb.map[44 + 31], __kb.map[4 * 44 + 31], __kb.map[3 * 44 + 12], __kb.map[3 * 44 + 41]]), [0x5203, 0x5200, 0x14, 0x5224]);
+  await page.getByText('Press Fn + AltGr to switch, and Fn + AltGr to go back.').waitFor();
   await shot('8-presets');
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await page.getByRole('button', { name: 'Layout 2' }).click();
