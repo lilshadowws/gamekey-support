@@ -7,30 +7,15 @@ export type MacroStep =
 
 export type Macro = MacroStep[];
 
-/**
- * How a firmware stores macros.
- * plain: old VIA, bare action bytes, no delays. via: prefixed, delay as text.
- * vial: prefixed, delay as two bytes, and 16-bit keycodes when `wide`.
- */
-export interface MacroFormat {
-  kind: 'plain' | 'via' | 'vial';
-  wide: boolean;
-}
-
-export function macroFormat(viaProtocol: number, vialProtocol: number): MacroFormat {
-  if (vialProtocol >= 2) return { kind: 'vial', wide: vialProtocol >= 5 };
-  if (vialProtocol < 0 && viaProtocol >= 11) return { kind: 'via', wide: false };
-  return { kind: 'plain', wide: false };
-}
-
 const PREFIX = 1;
 const ACTIONS = { tap: 1, down: 2, up: 3 } as const;
-const ACTION_NAMES = ['', 'tap', 'down', 'up'] as const;
+const ACTION_NAMES = ['tap', 'down', 'up'] as const;
 const DELAY = 4;
+const DELAY_END = 0x7c; // '|'
 
 export class MacroError extends Error {}
 
-function encodeStep(step: MacroStep, format: MacroFormat): number[] {
+function encodeStep(step: MacroStep): number[] {
   if (step.type === 'text') {
     return [...step.text].map((ch) => {
       const c = ch.charCodeAt(0);
@@ -41,69 +26,37 @@ function encodeStep(step: MacroStep, format: MacroFormat): number[] {
     });
   }
   if (step.type === 'delay') {
-    if (format.kind === 'plain') throw new MacroError('This firmware does not support delays in macros.');
     const ms = Math.round(step.ms);
-    if (!(ms >= 0 && ms <= 9999)) throw new MacroError('Delays can be 0 to 9999 ms.');
-    if (format.kind === 'via') return [PREFIX, DELAY, ...[...String(ms)].map((d) => d.charCodeAt(0)), 0x7c];
-    return [PREFIX, DELAY, (ms % 255) + 1, Math.floor(ms / 255) + 1];
+    if (!(ms >= 0 && ms <= 9999)) throw new MacroError('Pauses can be 0 to 9999 ms.');
+    return [PREFIX, DELAY, ...[...String(ms)].map((d) => d.charCodeAt(0)), DELAY_END];
   }
-  const action = ACTIONS[step.type];
-  if (step.code > 0xff) {
-    if (!format.wide) throw new MacroError('This firmware only allows basic keys in macros.');
-    // A zero byte would end the macro, so codes like 0x5200 are stored swapped.
-    const c = (step.code & 0xff) === 0 ? 0xff00 | (step.code >> 8) : step.code;
-    return [PREFIX, action + 4, c & 0xff, c >> 8];
-  }
-  if (step.code === 0) throw new MacroError('Pick a key for every step.');
-  return format.kind === 'plain' ? [action, step.code] : [PREFIX, action, step.code];
+  if (!(step.type in ACTIONS)) throw new MacroError('Unknown macro step.');
+  if (!(step.code >= 1) || step.code > 0xff) throw new MacroError('Pick a key for every step.');
+  return [PREFIX, ACTIONS[step.type], step.code];
 }
 
-export const encodeMacro = (macro: Macro, format: MacroFormat): number[] => macro.flatMap((s) => encodeStep(s, format));
+export const encodeMacro = (macro: Macro): number[] => macro.flatMap(encodeStep);
 
-export function decodeMacro(bytes: number[], format: MacroFormat): Macro {
+export function decodeMacro(bytes: number[]): Macro {
   const out: Macro = [];
-  const text = (c: number) => {
-    const last = out[out.length - 1];
-    if (last?.type === 'text') last.text += String.fromCharCode(c);
-    else out.push({ type: 'text', text: String.fromCharCode(c) });
-  };
   let i = 0;
   while (i < bytes.length) {
-    const b = bytes[i];
-    if (format.kind === 'plain') {
-      if (b >= 1 && b <= 3) {
-        if (i + 1 < bytes.length) out.push({ type: ACTION_NAMES[b] as 'tap', code: bytes[i + 1] });
-        i += 2;
-      } else {
-        text(b);
-        i++;
-      }
-      continue;
-    }
-    if (b !== PREFIX) {
-      text(b);
-      i++;
+    if (bytes[i] !== PREFIX) {
+      const last = out[out.length - 1];
+      const ch = String.fromCharCode(bytes[i++]);
+      if (last?.type === 'text') last.text += ch;
+      else out.push({ type: 'text', text: ch });
       continue;
     }
     const action = bytes[i + 1];
     if (action >= 1 && action <= 3) {
-      if (i + 2 < bytes.length) out.push({ type: ACTION_NAMES[action] as 'tap', code: bytes[i + 2] });
+      if (i + 2 < bytes.length) out.push({ type: ACTION_NAMES[action - 1], code: bytes[i + 2] });
       i += 3;
-    } else if (action === DELAY && format.kind === 'via') {
+    } else if (action === DELAY) {
       let end = i + 2;
-      while (end < bytes.length && bytes[end] !== 0x7c) end++;
+      while (end < bytes.length && bytes[end] !== DELAY_END) end++;
       out.push({ type: 'delay', ms: Number(String.fromCharCode(...bytes.slice(i + 2, end))) || 0 });
       i = end + 1;
-    } else if (action === DELAY) {
-      if (i + 3 < bytes.length) out.push({ type: 'delay', ms: bytes[i + 2] - 1 + (bytes[i + 3] - 1) * 255 });
-      i += 4;
-    } else if (action >= 5 && action <= 7 && format.kind === 'vial') {
-      if (i + 3 < bytes.length) {
-        let code = bytes[i + 2] | (bytes[i + 3] << 8);
-        if (code > 0xff00) code = (code & 0xff) << 8;
-        out.push({ type: ACTION_NAMES[action - 4] as 'tap', code });
-      }
-      i += 4;
     } else {
       i += 2;
     }
@@ -111,21 +64,21 @@ export function decodeMacro(bytes: number[], format: MacroFormat): Macro {
   return out;
 }
 
-export function encodeMacros(macros: Macro[], format: MacroFormat, bufferSize: number): number[] {
-  const out = macros.flatMap((m) => [...encodeMacro(m, format), 0]);
+export function encodeMacros(macros: Macro[], bufferSize: number): number[] {
+  const out = macros.flatMap((m) => [...encodeMacro(m), 0]);
   if (out.length > bufferSize) {
     throw new MacroError(`Your macros need ${out.length} bytes, but the keyboard only has room for ${bufferSize}.`);
   }
   return out;
 }
 
-export function decodeMacros(buffer: number[], count: number, format: MacroFormat): Macro[] {
+export function decodeMacros(buffer: number[], count: number): Macro[] {
   const macros: Macro[] = [];
   let start = 0;
   while (macros.length < count) {
     let end = buffer.indexOf(0, start);
     if (end < 0) end = buffer.length;
-    macros.push(decodeMacro(buffer.slice(start, end), format));
+    macros.push(decodeMacro(buffer.slice(start, end)));
     start = end + 1;
   }
   return macros;

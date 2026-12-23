@@ -11,8 +11,7 @@
     "test:e2e": "npm run build && node e2e/run.mjs"
   },
   "dependencies": {
-    "preact": "^11.3.0",
-    "xz-decompress": "^0.2.3"
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

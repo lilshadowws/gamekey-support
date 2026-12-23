@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { DemoKeyboard, FACTORY_LAYERS } from '../src/hid/demo';
+import { isReplyTo } from '../src/hid/transport';
+import { describe as label, keyGroups, layerTap, modTap, moveLayerKey } from '../src/protocol/keycodes';
+import { Keyboard } from '../src/protocol/keyboard';
+import { decodeMacro, decodeMacros, encodeMacro, encodeMacros, fromKeyboard, toKeyboard, type Macro } from '../src/protocol/macros';
+import { KEYS } from '../src/rb40';
+import { applySetup, fromFile, hasSecondLayout, newSaved, readSetup, sameSetup, switchKeys, toFile, withSecondLayout } from '../src/setup';
+
+const connect = async () => {
+  const demo = new DemoKeyboard();
+  return { demo, kb: await Keyboard.connect(demo) };
+};
+
+describe('RB40 layout', () => {
+  it('has 42 keys, no overlaps, and every row 12 units wide', () => {
+    expect(KEYS).toHaveLength(42);
+    expect(new Set(KEYS.map((k) => k.index)).size).toBe(42);
+    for (let y = 0; y < 4; y++) {
+      const row = KEYS.filter((k) => k.y === y).sort((a, b) => a.x - b.x);
+      row.slice(1).forEach((k, i) => expect(k.x).toBeGreaterThanOrEqual(row[i].x + row[i].w));
+      const end = row[row.length - 1];
+      expect(end.x + end.w).toBe(12);
+    }
+  });
+
+  it('puts the real keymap in reading order', () => {
+    const text = (y: number) => KEYS.filter((k) => k.y === y).map((k) => label(FACTORY_LAYERS[0][k.index], 'us').label).join(' ');
+    expect(text(0)).toBe('Esc Q W E R T Y U I O P Bksp');
+    expect(text(1)).toBe('Caps A S D F G H J K L Enter');
+    expect(text(2)).toBe('Shift Z X C V B N M RShift ↑ ');
+    expect(text(3)).toBe('Ctrl Win Alt Space Space ← ↓ →');
+  });
+
+  it('shows every key that has a function', () => {
+    const shown = new Set(KEYS.map((k) => k.index));
+    FACTORY_LAYERS.forEach((l) => l.forEach((c, i) => c && expect(shown.has(i)).toBe(true)));
+  });
+});
+
+describe('keycodes', () => {
+  it('names real and composed keys', () => {
+    expect(label(0x412c, 'us')).toMatchObject({ label: 'Space', hold: 'Layer 1' });
+    expect(label(0x5222, 'us').label).toBe('Hold 2');
+    expect(label(0x0106, 'us').label).toBe('Ctrl+C');
+    expect(label(0x1c, 'de').label).toBe('Z');
+    expect(label(modTap(2, 4), 'us')).toMatchObject({ label: 'A', hold: 'Shift' });
+    expect(label(layerTap(3, 0x2c), 'us').hold).toBe('Layer 3');
+  });
+
+  it('offers no duplicate codes', () => {
+    const codes = keyGroups(6, 16).flatMap((g) => g.keys.map((k) => k.code));
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it('moves only layer keys', () => {
+    const up = (n: number) => n + 3;
+    expect(moveLayerKey(0x412c, up)).toBe(0x442c);
+    expect(moveLayerKey(0x5222, up)).toBe(0x5225);
+    expect(moveLayerKey(0x04, up)).toBe(0x04);
+    expect(moveLayerKey(0x7e01, up)).toBe(0x7e01);
+  });
+});
+
+describe('macros', () => {
+  const macro: Macro = [{ type: 'down', code: 0xe0 }, { type: 'tap', code: 6 }, { type: 'up', code: 0xe0 }, { type: 'delay', ms: 250 }, { type: 'text', text: 'hi|1' }];
+
+  it('uses the VIA byte format', () => {
+    expect(encodeMacro(macro)).toEqual([1, 2, 0xe0, 1, 1, 6, 1, 3, 0xe0, 1, 4, 50, 53, 48, 124, 104, 105, 124, 49]);
+    expect(decodeMacro(encodeMacro(macro))).toEqual(macro);
+  });
+
+  it('round-trips a full set and refuses overflow', () => {
+    const all: Macro[] = [macro, [], [{ type: 'text', text: 'x' }]];
+    expect(decodeMacros([...encodeMacros(all, 100), 0, 0], 3)).toEqual(all);
+    expect(() => encodeMacros(all, 5)).toThrow(/room/);
+    expect(() => encodeMacro([{ type: 'text', text: 'ü' }])).toThrow();
+  });
+
+  it('types the right characters on a German PC', () => {
+    const wanted: Macro = [{ type: 'text', text: 'Zy ß@test.de <b> {ü}' }];
+    const sent = toKeyboard(wanted, 'de');
+    expect(sent[0]).toEqual({ type: 'text', text: 'Yz -' });
+    expect(() => encodeMacro(sent)).not.toThrow();
+    expect(fromKeyboard(decodeMacro(encodeMacro(sent)), 'de')).toEqual(wanted);
+  });
+});
+
+describe('keyboard', () => {
+  it('ignores late replies to other requests', () => {
+    expect(isReplyTo([0x12, 0, 28, 28], new Uint8Array([0x12, 0, 0, 28]))).toBe(false);
+    expect(isReplyTo([0x12, 0, 28, 28], new Uint8Array([0x12, 0, 28, 28]))).toBe(true);
+    expect(isReplyTo([0x08, 3, 1], new Uint8Array([0xff, 3, 1]))).toBe(true);
+  });
+
+  it('refuses firmware it was not built for', async () => {
+    const demo = new DemoKeyboard();
+    const send = demo.send.bind(demo);
+    demo.send = async (b) => {
+      const r = await send(b);
+      if (b[0] === 0x11) r[1] = 4;
+      return r;
+    };
+    await expect(Keyboard.connect(demo)).rejects.toThrow(/different/);
+  });
+
+  it('reads without writing anything', async () => {
+    const { demo, kb } = await connect();
+    const setup = await readSetup(kb);
+    expect(setup.keymap.slice(0, 3)).toEqual(FACTORY_LAYERS);
+    expect(setup.lighting).toEqual({ brightness: 0x84, effect: 13, speed: 0x7f, hue: 0x20, sat: 0xbf });
+    expect(setup.knob[0]).toEqual({ left: 0xac, right: 0xab });
+    expect(demo.log.some((b) => [0x05, 0x07, 0x09, 0x0f, 0x15].includes(b[0]))).toBe(false);
+  });
+
+  it('notices when a key is not kept', async () => {
+    const { demo, kb } = await connect();
+    const send = demo.send.bind(demo);
+    demo.send = async (b) => (b[0] === 0x05 ? new Uint8Array(32) : send(b));
+    await expect(kb.writeKey(0, 5, 4)).rejects.toThrow(/did not keep/);
+  });
+
+  it('never sends the reset or bootloader commands', async () => {
+    const { demo, kb } = await connect();
+    const s = await readSetup(kb);
+    await applySetup(kb, { ...s, keymap: withSecondLayout(s.keymap, 31), macros: s.macros.map(() => [{ type: 'text', text: 'a' }]) });
+    expect(demo.log.some((b) => [0x06, 0x0a, 0x0b, 0x10].includes(b[0]))).toBe(false);
+  });
+});
+
+describe('setups', () => {
+  it('restores the original after everything was changed, writing only differences', async () => {
+    const { demo, kb } = await connect();
+    const original = await readSetup(kb);
+    const changed = {
+      keymap: withSecondLayout(original.keymap, 31),
+      knob: original.knob.map(() => ({ left: 0xaa, right: 0xa9 })),
+      macros: original.macros.map((_, i): Macro => (i === 2 ? [{ type: 'text', text: 'hello '.repeat(12) }] : [])),
+      lighting: { brightness: 200, effect: 1, speed: 10, hue: 0, sat: 255 },
+    };
+    expect(sameSetup(await applySetup(kb, changed), changed)).toBe(true);
+    expect(demo.savedLight[4]).toEqual([0, 255]);
+    expect(sameSetup(await applySetup(kb, original), original)).toBe(true);
+    demo.log.length = 0;
+    await applySetup(kb, original);
+    expect(demo.log.some((b) => [0x05, 0x07, 0x0f, 0x15].includes(b[0]))).toBe(false);
+  });
+
+  it('builds a self-contained second layout', () => {
+    const base = [...FACTORY_LAYERS, ...FACTORY_LAYERS.map((l) => l.map(() => 0))];
+    expect(hasSecondLayout(base)).toBe(false);
+    const two = withSecondLayout(base, 31);
+    expect(two[3][38]).toBe(0x442c); // right Space holds Fn of layout 2
+    expect(two[4][37]).toBe(0x5225);
+    expect(switchKeys(two)).toEqual({ toSecond: [1, 31], toFirst: [4, 31] });
+    expect(two[0]).toEqual(base[0]);
+  });
+
+  it('exports, imports and rejects bad files', async () => {
+    const { kb } = await connect();
+    const setup = await readSetup(kb);
+    const text = toFile(newSaved('Work', setup));
+    expect(fromFile(text, 16, 2220)).toEqual({ name: 'Work', setup });
+    expect(() => fromFile('nope', 16, 2220)).toThrow();
+    expect(() => fromFile(text.replace('"hue": 32', '"hue": 999'), 16, 2220)).toThrow(/damaged/);
+    const short = JSON.parse(text);
+    short.setup.keymap[0].pop();
+    expect(() => fromFile(JSON.stringify(short), 16, 2220)).toThrow(/damaged/);
+  });
+});

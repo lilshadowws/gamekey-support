@@ -1,4 +1,6 @@
-/** Anything that can answer VIA/Vial packets: a real keyboard or the simulated one. */
+import { RB40 } from '../rb40';
+
+/** Anything that can answer VIA packets: a real keyboard or the simulated one. */
 export interface Transport {
   readonly name: string;
   readonly vendorId: number;
@@ -10,8 +12,8 @@ export interface Transport {
   onDisconnect(handler: () => void): void;
 }
 
-export const RAW_USAGE_PAGE = 0xff60;
-export const RAW_USAGE = 0x61;
+const RAW_USAGE_PAGE = 0xff60;
+const RAW_USAGE = 0x61;
 const REPLY_TIMEOUT_MS = 600;
 const ATTEMPTS = 4;
 
@@ -34,18 +36,15 @@ function echoedBytes(bytes: number[]): number {
     case 0x14: // encoder: layer, id, direction
     case 0x15:
       return 4;
-    case 0x02:
-    case 0x03:
-    case 0x07:
+    case 0x07: // lighting: channel, value
     case 0x08:
-      return 2;
+      return 3;
     default:
       return 1;
   }
 }
 
 export function isReplyTo(request: number[], reply: Uint8Array): boolean {
-  if (request[0] === 0xfe) return true; // Vial overwrites the whole packet
   if (reply[0] === 0xff) return true; // "unhandled"
   const n = Math.min(echoedBytes(request), request.length);
   for (let i = 0; i < n; i++) if (reply[i] !== request[i]) return false;
@@ -56,8 +55,8 @@ function rawCollection(device: HIDDevice): HIDCollectionInfo | undefined {
   return device.collections.find((c) => c.usagePage === RAW_USAGE_PAGE && c.usage === RAW_USAGE);
 }
 
-export function isSupportedDevice(device: HIDDevice): boolean {
-  return rawCollection(device) !== undefined;
+export function isRb40(device: HIDDevice): boolean {
+  return device.vendorId === RB40.vendorId && device.productId === RB40.productId && rawCollection(device) !== undefined;
 }
 
 export class WebHidTransport implements Transport {
@@ -162,11 +161,11 @@ export const webHidAvailable = () => typeof navigator !== 'undefined' && 'hid' i
 
 export async function requestKeyboard(): Promise<HIDDevice | undefined> {
   const devices = await navigator.hid.requestDevice({
-    filters: [{ usagePage: RAW_USAGE_PAGE, usage: RAW_USAGE }],
+    filters: [{ vendorId: RB40.vendorId, productId: RB40.productId, usagePage: RAW_USAGE_PAGE, usage: RAW_USAGE }],
   });
-  return devices.find(isSupportedDevice);
+  return devices.find(isRb40);
 }
 
 export async function rememberedKeyboards(): Promise<HIDDevice[]> {
-  return (await navigator.hid.getDevices()).filter(isSupportedDevice);
+  return (await navigator.hid.getDevices()).filter(isRb40);
 }
