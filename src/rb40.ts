@@ -7,6 +7,13 @@ export const RB40 = {
   layers: 6,
   /** VIA channel 3 is the RGB matrix. */
   lightChannel: 3,
+  /**
+   * The maker's own channel. Value 5 read 75 while Windows showed 76% battery,
+   * and value 1 read 0 on the cable and 1 on Bluetooth.
+   */
+  boardChannel: 0,
+  connectionValue: 1,
+  batteryValue: 5,
 } as const;
 
 export const KEY_COUNT = RB40.rows * RB40.cols;

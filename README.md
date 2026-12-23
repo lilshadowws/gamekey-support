@@ -18,6 +18,8 @@ Settings are written to the keyboard itself, so nothing has to keep running afte
 - **Layouts**: put a second full layout on the keyboard and switch with a key press, or keep any number of setups in the
   browser (or as files) and load one onto the keyboard with a click.
 - **Lights**: one colour with brightness, or an effect with speed.
+- **Battery**: the level is shown as filled columns on screen. A switch on the Lights page can also show it on the keyboard
+  in wired mode, as one colour from red to green, while the app is open. That colour is never stored in the keyboard.
 - **Macros**: 16 macros of text, keys, shortcuts and pauses. Text is converted for a German or US Windows layout.
 - **Test**: keys light up on screen as you press them. The same tester sits beside the key editor.
 
@@ -31,8 +33,12 @@ Read from a real keyboard (USB ID `28E9:CB6F`) on 23 December 2026:
 
 Reported by the owner on the same day: the app works over Bluetooth too.
 
+Battery: value 5 of channel 0 read 75 while Windows showed 76% over Bluetooth. Value 1 of that channel read 0 on the cable and
+1 on Bluetooth, one reading each. The app takes these as battery level and connection.
+
 Not confirmed yet:
 
+- the battery level while charging, which may read higher than it is
 - that **writing** works and survives unplugging (keys, lights, macros, knob)
 - that "Go to layer" keys behave as they do in QMK, which the second layout relies on
 - the effect names, taken from other keyboards with the same USB vendor ID
@@ -41,6 +47,8 @@ Not confirmed yet:
 - the maker's own keycodes, `0x7E00` and up. Names with a question mark are guesses from the shop's layout picture.
 
 There is no per-key colour: no command for it was found on this keyboard.
+Lighting single columns, or showing the battery with the app closed, would need different firmware. No source code for the RB40's
+firmware was found.
 
 ## Develop
 

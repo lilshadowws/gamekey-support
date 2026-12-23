@@ -12,10 +12,12 @@ interface Props {
   lit?: Set<number>;
   tested?: Set<number>;
   label?: string;
+  /** Fills the board from the left, in percent. */
+  level?: number;
 }
 
 /** The RB40, drawn as a see-through purple case. */
-export function Board({ codes, legends, selected, enabled, onSelect, lit, tested, label }: Props) {
+export function Board({ codes, legends, selected, enabled, onSelect, lit, tested, label, level }: Props) {
   return (
     <div class={onSelect ? 'board' : 'board still'} role={onSelect ? undefined : 'img'} aria-label={onSelect ? undefined : label}>
       <div class="plate">
@@ -25,6 +27,7 @@ export function Board({ codes, legends, selected, enabled, onSelect, lit, tested
           if (selected === key.index) cls.push('selected');
           if (lit?.has(key.index)) cls.push('lit');
           if (tested?.has(key.index)) cls.push('tested');
+          if (level !== undefined) cls.push(((key.x + key.w / 2) / 12) * 100 <= level ? 'filled' : 'dark');
           if (d.label.length > 5) cls.push('long');
           if (d.label.length === 1) cls.push('single');
           const props = {

@@ -36,6 +36,15 @@ export interface Lighting {
   sat: number;
 }
 
+export interface Battery {
+  percent: number;
+  /** In wired mode, which also means charging or full. */
+  wired: boolean;
+}
+
+export const sameLighting = (a: Lighting, b: Lighting) =>
+  a.brightness === b.brightness && a.effect === b.effect && a.speed === b.speed && a.hue === b.hue && a.sat === b.sat;
+
 export interface Knob {
   left: number;
   right: number;
@@ -108,6 +117,17 @@ export class Keyboard {
     return down;
   }
 
+  /** Battery level, or null when the keyboard doesn't give a believable one. */
+  async readBattery(): Promise<Battery | null> {
+    const read = async (id: number) => {
+      const r = await this.transport.send([CMD.lightGet, RB40.boardChannel, id]);
+      return r[0] === CMD.unhandled ? null : r[3];
+    };
+    const percent = await read(RB40.batteryValue);
+    if (percent === null || percent < 1 || percent > 100) return null;
+    return { percent, wired: (await read(RB40.connectionValue)) === 0 };
+  }
+
   // Knob --------------------------------------------------------------------
 
   async readKnob(layer: number): Promise<Knob> {
@@ -152,7 +172,38 @@ export class Keyboard {
     return r.slice(3);
   }
 
-  async readLighting(): Promise<Lighting> {
+  /** The person's own lighting while temporary lights are showing. */
+  private own: Lighting | null = null;
+  private lightLock: Promise<unknown> = Promise.resolve();
+
+  /** Lighting takes several commands, so whole changes wait for each other. */
+  private exclusive<T>(job: () => Promise<T>): Promise<T> {
+    const result = this.lightLock.then(job);
+    this.lightLock = result.catch(() => undefined);
+    return result;
+  }
+
+  /** The person's own lighting, even while temporary lights are showing. */
+  readLighting(): Promise<Lighting> {
+    return this.exclusive(async () => this.own ?? this.readShown());
+  }
+
+  /** Shows lights without making them the person's setting. Null goes back to their own. */
+  showTemporary(make: ((own: Lighting) => Lighting) | null): Promise<{ own: Lighting; shown: Lighting } | null> {
+    return this.exclusive(async () => {
+      if (!make) {
+        if (this.own) await this.writeShown(this.own);
+        this.own = null;
+        return null;
+      }
+      const own = (this.own ??= await this.readShown());
+      const shown = make(own);
+      await this.writeShown(shown);
+      return { own, shown };
+    });
+  }
+
+  private async readShown(): Promise<Lighting> {
     const brightness = (await this.readLight(LIGHT.brightness))[0];
     const effect = (await this.readLight(LIGHT.effect))[0];
     const speed = (await this.readLight(LIGHT.speed))[0];
@@ -161,7 +212,14 @@ export class Keyboard {
   }
 
   /** Changes the lights straight away. They go back after unplugging unless saveLighting is called. */
-  async writeLighting(next: Lighting): Promise<void> {
+  writeLighting(next: Lighting): Promise<void> {
+    return this.exclusive(async () => {
+      await this.writeShown(next);
+      this.own = null;
+    });
+  }
+
+  private async writeShown(next: Lighting): Promise<void> {
     const set = async (id: number, ...value: number[]) => {
       const r = await this.transport.send([CMD.lightSet, RB40.lightChannel, id, ...value]);
       if (r[0] === CMD.unhandled) throw new Error('The keyboard did not accept that lighting setting.');
@@ -172,7 +230,10 @@ export class Keyboard {
     await set(LIGHT.brightness, next.brightness);
   }
 
-  async saveLighting(): Promise<void> {
-    await this.transport.send([CMD.lightSave, RB40.lightChannel]);
+  /** Stores the lights in the keyboard. Temporary lights are never stored. */
+  saveLighting(): Promise<void> {
+    return this.exclusive(async () => {
+      if (!this.own) await this.transport.send([CMD.lightSave, RB40.lightChannel]);
+    });
   }
 }

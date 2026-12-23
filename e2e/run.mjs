@@ -37,7 +37,7 @@ await check('WebHID exists when the file is opened directly', async () => {
 await context.addInitScript(() => {
   const L0 = [0x29,0x14,0x1a,8,0x15,0x17,0x1c,0x18,0xc,0x12,0x13,0x39,4,0x16,7,9,0xa,0xb,0xd,0xe,0xf,0x28,0xe1,0x1d,0x1b,6,0x19,0x10,0x11,5,0xe5,0x52,0,0xe0,0xe3,0xe2,0,0x2c,0x412c,0,0x2a,0x50,0x51,0x4f];
   const L1 = [0x235,0x1e,0x1f,0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x2b,0x7821,0x7822,0x7823,0x7824,0x7825,0x7826,0x7827,0x7828,0x7829,0x782a,0xe1,0x7e01,0x7e04,0x7e05,0x7e02,0x7820,0x7e08,0x7e00,0xe5,0,0,0,0,0,0,0x5222,0,0,0x4c,0,0,0];
-  const kb = (window.__kb = { map: [...L0, ...L1, ...Array(176).fill(0)], macros: new Uint8Array(2220), knob: {}, light: { 1: [132], 2: [13], 3: [127], 4: [32, 191] }, stored: null, down: [], dropped: 0, n: 0, seen: 0, mute: false, writes: 0 });
+  const kb = (window.__kb = { map: [...L0, ...L1, ...Array(176).fill(0)], macros: new Uint8Array(2220), knob: {}, light: { 1: [132], 2: [13], 3: [127], 4: [32, 191] }, stored: null, down: [], dropped: 0, n: 0, battery: 75, connection: 0, seen: 0, mute: false, writes: 0 });
   const target = new EventTarget();
   const device = {
     vendorId: 0x28e9, productId: 0xcb6f, productName: 'RB40', opened: false,
@@ -56,7 +56,7 @@ await context.addInitScript(() => {
         case 0x14: { const c = kb.knob[`${p[1]},${p[3]}`] ?? 0; p.set([c >> 8, c & 255], 4); break; }
         case 0x15: kb.knob[`${p[1]},${p[3]}`] = (p[4] << 8) | p[5]; break;
         case 7: if (p[1] === 3 && kb.light[p[2]]) kb.light[p[2]] = [...p.slice(3, 3 + kb.light[p[2]].length)]; else p[0] = 255; break;
-        case 8: if (p[1] === 3 && kb.light[p[2]]) p.set(kb.light[p[2]], 3); else p[0] = 255; break;
+        case 8: if (p[1] === 3 && kb.light[p[2]]) p.set(kb.light[p[2]], 3); else if (p[1] === 0) p[3] = p[2] === 5 ? kb.battery : p[2] === 1 ? kb.connection : 0; else p[0] = 255; break;
         case 2: if (p[1] === 3 && !kb.mute) for (const i of kb.down) { const r = Math.floor(i / 11), c = i % 11; p[3 + r * 2 + (c < 8 ? 1 : 0)] |= 1 << (c & 7); } else p[0] = 255; break;
         case 9: kb.stored = structuredClone(kb.light); break;
         default: p[0] = 255;
@@ -193,6 +193,35 @@ await check('sets one colour, and stores it', async () => {
   await status('Saved');
   assert.deepEqual(await page.evaluate(() => __kb.stored), { 1: [200], 2: [1], 3: [127], 4: [165, 255] });
   await shot('3-lighting');
+});
+
+const lights = (want) => page.waitForFunction((w) => JSON.stringify(__kb.light) === w, JSON.stringify(want));
+const blue = { 1: [200], 2: [1], 3: [127], 4: [165, 255] };
+await check('shows the battery on the lights, and never stores that', async () => {
+  const toggle = page.getByLabel('Show it on the keyboard while plugged in');
+  await page.getByRole('heading', { name: 'Battery 75%' }).waitFor();
+  assert.ok((await page.locator('.battery .cap.filled').count()) > 28);
+  await toggle.check();
+  await lights({ ...blue, 4: [64, 255] });
+  await shot('3b-battery');
+  await toggle.uncheck();
+  await lights(blue);
+  // Closing the page halfway: the next visit puts the lights back first, so no setup ever picks the colour up.
+  await toggle.check();
+  await lights({ ...blue, 4: [64, 255] });
+  await page.waitForFunction(() => localStorage['rb40-studio.battery-lights']);
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await lights(blue);
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await lights({ ...blue, 4: [64, 255] });
+  await page.getByRole('button', { name: 'Lights' }).first().click();
+  assert.equal(await page.getByRole('button', { name: 'Blue', exact: true }).getAttribute('class'), 'swatch on');
+  await page.getByRole('button', { name: 'Red', exact: true }).click(); // picking a colour ends it
+  await status('Saved');
+  assert.equal(await toggle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => __kb.stored[4]), [0, 255]);
+  await page.getByRole('button', { name: 'Blue', exact: true }).click();
+  await page.waitForFunction(() => __kb.stored[4][0] === 165);
 });
 
 await check('saves a macro in VIA format', async () => {

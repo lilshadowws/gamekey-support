@@ -111,6 +111,10 @@ button.cap:hover:not(:disabled) .face { background: #3a2b5a; }
 .cap.lit .face { background: var(--lcd); color: var(--lcd-ink); box-shadow: inset 0 -.2cqw 0 #8fb020, 0 0 3cqw var(--lcd); transform: translateY(.3cqw); transition: none; }
 .cap.lit .hold { color: inherit; }
 
+.cap.filled .face { box-shadow: inset 0 -.55cqw 0 #150d24, inset 0 0 0 .2cqw var(--glow), 0 0 1.8cqw .3cqw var(--glow); }
+.cap.dark .face { box-shadow: inset 0 -.55cqw 0 #150d24; opacity: .55; }
+.battery .board { width: min(100%, 900px); }
+
 /* The screen */
 .tester { display: grid; gap: 18px; justify-items: center; }
 .tester .board { width: 100%; }

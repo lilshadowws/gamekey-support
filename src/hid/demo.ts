@@ -30,6 +30,9 @@ export class DemoKeyboard implements Transport {
   macros = new Uint8Array(2220);
   knob = Array.from({ length: RB40.layers }, (_, l) => (l === 0 ? [0xac, 0xab] : l === 1 ? [0x7826, 0x7825] : [0, 0]));
   light: Record<number, number[]> = { 1: [0x84], 2: [0x0d], 3: [0x7f], 4: [0x20, 0xbf] };
+  battery = 75;
+  /** 0 is the cable, 1 is Bluetooth. */
+  connection = 0;
   savedLight = structuredClone(this.light);
 
   constructor() {
@@ -63,6 +66,7 @@ export class DemoKeyboard implements Transport {
         break;
       case 0x08:
         if (p[1] === RB40.lightChannel && this.light[p[2]]) p.set(this.light[p[2]], 3);
+        else if (p[1] === RB40.boardChannel) p[3] = p[2] === RB40.batteryValue ? this.battery : p[2] === RB40.connectionValue ? this.connection : 0;
         else p[0] = 0xff;
         break;
       case 0x09: this.savedLight = structuredClone(this.light); break;

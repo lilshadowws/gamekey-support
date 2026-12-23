@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { batteryLights, clearLeftover } from '../src/battery';
 import { DemoKeyboard, FACTORY_LAYERS } from '../src/hid/demo';
 import { isReplyTo } from '../src/hid/transport';
 import { describe as label, keyGroups, layerTap, modTap, moveLayerKey } from '../src/protocol/keycodes';
@@ -196,5 +197,55 @@ describe('key tester', () => {
     expect(t.trusted).toBe(false);
     t.report(new Set([5]));
     expect(t.trusted).toBe(true);
+  });
+});
+
+describe('battery', () => {
+  it('reads the level, and rejects nonsense', async () => {
+    const { demo, kb } = await connect();
+    expect(await kb.readBattery()).toEqual({ percent: 75, wired: true });
+    demo.connection = 1;
+    expect(await kb.readBattery()).toEqual({ percent: 75, wired: false });
+    demo.battery = 0;
+    expect(await kb.readBattery()).toBeNull();
+    demo.battery = 200;
+    expect(await kb.readBattery()).toBeNull();
+  });
+
+  it('never stores or reports the battery colour as the lighting', async () => {
+    const { demo, kb } = await connect();
+    const own = await kb.readLighting();
+    const stored = structuredClone(demo.savedLight);
+    await kb.showTemporary(batteryLights(100));
+    expect(demo.light[4]).toEqual([85, 255]);
+    expect((await readSetup(kb)).lighting).toEqual(own);
+    await kb.saveLighting();
+    expect(demo.savedLight).toEqual(stored);
+    await kb.showTemporary(null);
+    expect(demo.light).toEqual(stored);
+
+    // Loading a setup while it shows stores the setup's lights.
+    await kb.showTemporary(batteryLights(50));
+    const target = await readSetup(kb);
+    await applySetup(kb, { ...target, lighting: { ...own, effect: 1, hue: 165, sat: 255 } }, () => undefined);
+    expect(demo.savedLight[4]).toEqual([165, 255]);
+  });
+
+  it('puts the lights back after the page was closed, unless they changed since', async () => {
+    const box = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, removeItem: (k: string) => box.delete(k) });
+    const { demo, kb } = await connect();
+    const before = structuredClone(demo.light);
+    const lights = await kb.showTemporary(batteryLights(50));
+    box.set('rb40-studio.battery-lights', JSON.stringify(lights));
+    await clearLeftover(await Keyboard.connect(demo));
+    expect(demo.light).toEqual(before);
+    expect(box.size).toBe(0);
+
+    box.set('rb40-studio.battery-lights', JSON.stringify(lights));
+    demo.light[4] = [1, 2];
+    await clearLeftover(await Keyboard.connect(demo));
+    expect(demo.light[4]).toEqual([1, 2]);
+    vi.unstubAllGlobals();
   });
 });

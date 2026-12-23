@@ -1,5 +1,7 @@
-import type { Lighting } from '../protocol/keyboard';
+import type { Battery, Lighting } from '../protocol/keyboard';
+import type { Legends } from '../protocol/keycodes';
 import { EFFECTS, SOLID } from '../rb40';
+import { Board } from './Board';
 import { fromHex, toHex } from './colour';
 
 const SWATCHES: [string, number, number][] = [
@@ -7,10 +9,21 @@ const SWATCHES: [string, number, number][] = [
   ['Blue', 165, 255], ['Purple', 195, 255], ['Pink', 230, 200],
 ];
 
-export function LightingPage({ value, onChange }: { value: Lighting; onChange: (next: Lighting) => void }) {
+interface Props {
+  value: Lighting;
+  onChange: (next: Lighting) => void;
+  battery: Battery | null;
+  batteryOn: boolean;
+  onBattery: (on: boolean) => void;
+  keymap: number[];
+  legends: Legends;
+}
+
+export function LightingPage({ value, onChange, battery, batteryOn, onBattery, keymap, legends }: Props) {
   const set = (part: Partial<Lighting>) => onChange({ ...value, ...part });
   const colour = toHex(value.hue, value.sat);
   return (
+    <>
     <section class="panel lighting">
       <h2>One colour</h2>
       <div class="swatches">
@@ -50,5 +63,22 @@ export function LightingPage({ value, onChange }: { value: Lighting; onChange: (
         <output>{Math.round((value.speed / 255) * 100)}%</output>
       </label>
     </section>
+    {battery && (
+      <section class="panel battery">
+        <header>
+          <div>
+            <h2>Battery {battery.percent}%</h2>
+            <p class="hint">{battery.wired ? 'Plugged in' : 'Not in wired mode'}</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" checked={batteryOn} onChange={(e) => onBattery(e.currentTarget.checked)} />
+            <span>Show it on the keyboard while plugged in</span>
+          </label>
+        </header>
+        <Board codes={keymap} legends={legends} level={battery.percent} label={`Battery ${battery.percent}%`} />
+        <p class="hint">The keyboard's own lights go from red (empty) to green (full) while this app is open. Your colours come back when you turn it off.</p>
+      </section>
+    )}
+    </>
   );
 }

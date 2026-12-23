@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { clearLeftover, endBatteryLights, useBattery } from '../battery';
 import { DemoKeyboard, FACTORY_LAYERS } from '../hid/demo';
 import { rememberedKeyboards, requestKeyboard, WebHidTransport, webHidAvailable, type Transport } from '../hid/transport';
 import type { Legends } from '../protocol/keycodes';
@@ -30,6 +31,14 @@ export function App() {
   const [legends, setLegends] = useState<Legends>(() => (localStorage.getItem('rb40-studio.legends') as Legends) ?? (navigator.language.startsWith('de') ? 'de' : 'us'));
   const lightQueue = useRef<{ next: Lighting | null; running: boolean; saveTimer: number }>({ next: null, running: false, saveTimer: 0 });
 
+  const [batteryOn, setBatteryOn] = useState(() => localStorage.getItem('rb40-studio.battery') === 'on');
+  const battery = useBattery(kb, batteryOn, () => busy || lightQueue.current.saveTimer !== 0);
+
+  const showBattery = (on: boolean) => {
+    setBatteryOn(on);
+    localStorage.setItem('rb40-studio.battery', on ? 'on' : 'off');
+  };
+
   const isDemo = kb?.transport.isDemo ?? false;
 
   const keepSaved = (list: SavedSetup[]) => {
@@ -53,6 +62,7 @@ export function App() {
         return;
       }
       const keyboard = await Keyboard.connect(transport);
+      if (!transport.isDemo) await clearLeftover(keyboard);
       const current = await readSetup(keyboard);
       transport.onDisconnect(() => {
         clearTimeout(lightQueue.current.saveTimer);
@@ -114,6 +124,7 @@ export function App() {
 
   const disconnect = async () => {
     await settleLighting();
+    if (kb) await endBatteryLights(kb).catch(() => undefined);
     await kb?.transport.close();
     setKb(null);
     setSetup(null);
@@ -191,6 +202,8 @@ export function App() {
   // is sent, and it is stored once the hand has stopped moving.
   const onLighting = (next: Lighting) => {
     const q = lightQueue.current;
+    // Picking lights by hand is asking to see them.
+    if (batteryOn) showBattery(false);
     setSetup((s) => s && { ...s, lighting: next });
     q.next = next;
     clearTimeout(q.saveTimer);
@@ -286,6 +299,7 @@ export function App() {
             <button type="button" key={p} class={page === p ? 'on' : ''} aria-current={page === p ? 'page' : undefined} onClick={() => setPage(p)}>{p}</button>
           ))}
         </nav>
+        {battery && <button type="button" class="ghost" title="Battery" onClick={() => setPage('Lights')}>Battery {battery.percent}%</button>}
         <select class="legends" aria-label="Key labels" value={legends} onChange={(e) => pickLegends(e.currentTarget.value as Legends)}>
           <option value="us">QWERTY</option>
           <option value="de">QWERTZ</option>
@@ -299,7 +313,7 @@ export function App() {
         {page === 'Layouts' && (
           <LayoutsPage setup={setup} saved={saved} legends={legends} busy={busy} macroCount={kb.macroCount} macroSize={kb.macroSize} onSaved={keepSaved} onApply={onApply} read={() => readSetup(kb)} onError={(text) => setStatus({ kind: 'error', text })} />
         )}
-        {page === 'Lights' && <LightingPage value={lighting} onChange={onLighting} />}
+        {page === 'Lights' && <LightingPage value={lighting} onChange={onLighting} battery={battery} batteryOn={batteryOn} onBattery={showBattery} keymap={setup.keymap[0]} legends={legends} />}
         {page === 'Macros' && <MacrosPage macros={setup.macros} size={kb.macroSize} legends={legends} busy={busy} onSave={onMacros} />}
         {page === 'Test' && <TestPage kb={kb} keymap={setup.keymap} legends={legends} busy={busy} />}
       </main>
