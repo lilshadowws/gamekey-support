@@ -252,7 +252,7 @@ await check('creates layout 2 with a switch key', async () => {
 await check('saves a setup, restores the original, and switches back', async () => {
   await page.getByLabel('Setup name').fill('Gaming');
   await page.getByRole('button', { name: 'Save current' }).click();
-  const row = (name) => page.locator('.setups li', { hasText: name });
+  const row = (name) => page.locator('.setups:not(.presets) li', { hasText: name });
   await row('Gaming').getByText('On the keyboard').waitFor();
   await shot('6-setups');
   await row('Before using this app').getByRole('button', { name: 'Load', exact: true }).click();
@@ -265,13 +265,26 @@ await check('saves a setup, restores the original, and switches back', async () 
   assert.deepEqual(s, [0xa9, 104, 1]);
 });
 
+await check('loads the built-in presets', async () => {
+  const preset = (name) => page.locator('.presets li', { hasText: name });
+  assert.equal(await page.locator('.presets li').count(), 2);
+  await preset('Gaming').getByRole('button', { name: 'Load' }).click();
+  await status('“Gaming” is on the keyboard');
+  assert.deepEqual(await page.evaluate(() => [__kb.map[1], __kb.map[12], __kb.stored[4]]), [0x1e, 0x14, [190, 255]]);
+  await preset('Gaming').getByText('On the keyboard').waitFor();
+  await shot('8-presets');
+  await preset('Standard').getByRole('button', { name: 'Load' }).click();
+  await status('“Standard” is on the keyboard');
+  assert.deepEqual(await page.evaluate(() => [__kb.map[1], __kb.map[43], __kb.map[2 * 44]]), [0x14, 0x5221, 0x3a]);
+});
+
 await check('downloads a setup and opens it again', async () => {
-  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.setups li', { hasText: 'Gaming' }).getByRole('button', { name: 'Download' }).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.setups:not(.presets) li', { hasText: 'Gaming' }).getByRole('button', { name: 'Download' }).click()]);
   const path = await file.path();
   assert.equal(file.suggestedFilename(), 'rb40-gaming.json');
   const { readFileSync } = await import('node:fs');
   await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: readFileSync(path) });
-  await page.waitForFunction(() => document.querySelectorAll('.setups li').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('.setups:not(.presets) li').length === 3);
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
   await status('not a setup saved by this app');
 });

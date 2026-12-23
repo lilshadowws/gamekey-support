@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { describe, type Legends } from '../protocol/keycodes';
+import { PRESETS } from '../presets';
 import { fromFile, hasSecondLayout, newSaved, sameSetup, switchKeys, toFile, withSecondLayout, type SavedSetup, type Setup } from '../setup';
 import { Board } from './Board';
 
@@ -28,9 +29,36 @@ function download(saved: SavedSetup) {
 export function LayoutsPage(props: Props) {
   return (
     <>
+      <Presets {...props} />
       <SecondLayout {...props} />
       <SavedSetups {...props} />
     </>
+  );
+}
+
+/** Loads a setup, asking first when that would lose the only copy of what is on the keyboard. */
+function loadSetup({ setup, saved, onApply }: Props, s: SavedSetup) {
+  const kept = [...PRESETS, ...saved].some((o) => sameSetup(o.setup, setup));
+  if (!kept && !confirm(`Load “${s.name}”? What is on the keyboard now isn't saved here and will be replaced.`)) return;
+  void onApply(s.setup, `“${s.name}” is on the keyboard`);
+}
+
+function Presets(props: Props) {
+  return (
+    <section class="panel">
+      <h2>Presets</h2>
+      <ul class="setups presets">
+        {PRESETS.map((s) => {
+          const active = sameSetup(s.setup, props.setup);
+          return (
+            <li key={s.id}>
+              <div><b>{s.name}</b> {active && <span class="active-tag">On the keyboard</span>}</div>
+              <button type="button" class="primary" disabled={props.busy || active} onClick={() => loadSetup(props, s)}>Load</button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -82,7 +110,8 @@ function SecondLayout({ setup, legends, busy, onApply }: Props) {
   );
 }
 
-function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApply, read, onError }: Props) {
+function SavedSetups(props: Props) {
+  const { setup, saved, busy, macroCount, macroSize, onSaved, read, onError } = props;
   const [name, setName] = useState('');
 
   const save = async () => {
@@ -93,12 +122,6 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
     } catch (e) {
       onError((e as Error).message);
     }
-  };
-
-  const load = (s: SavedSetup) => {
-    const kept = saved.some((o) => sameSetup(o.setup, setup));
-    if (!kept && !confirm(`Load “${s.name}”? What is on the keyboard now isn't saved here and will be replaced.`)) return;
-    void onApply(s.setup, `“${s.name}” is on the keyboard`);
   };
 
   const importFile = async (input: HTMLInputElement) => {
@@ -131,7 +154,7 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
                 <b>{s.name}</b> {active && <span class="active-tag">On the keyboard</span>}
                 <small>{s.original ? 'Backup, ' : ''}{new Date(s.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small>
               </div>
-              <button type="button" class="primary" disabled={busy || active} onClick={() => load(s)}>Load</button>
+              <button type="button" class="primary" disabled={busy || active} onClick={() => loadSetup(props, s)}>Load</button>
               <button type="button" onClick={() => download(s)}>Download</button>
               {!s.original && <button type="button" class="quiet" aria-label={`Delete ${s.name}`} onClick={() => confirm(`Delete “${s.name}” from this browser?`) && onSaved(saved.filter((o) => o.id !== s.id))}>✕</button>}
             </li>
@@ -139,7 +162,7 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
         })}
       </ul>
       <form class="row" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <input type="text" maxLength={60} placeholder="Gaming" aria-label="Setup name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+        <input type="text" maxLength={60} placeholder="My setup" aria-label="Setup name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
         <button type="submit" class="primary" disabled={busy || !name.trim()}>Save current</button>
       </form>
     </section>

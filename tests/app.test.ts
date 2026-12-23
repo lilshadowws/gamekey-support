@@ -6,6 +6,7 @@ import { describe as label, keyGroups, layerTap, modTap, moveLayerKey } from '..
 import { Keyboard } from '../src/protocol/keyboard';
 import { decodeMacro, decodeMacros, encodeMacro, encodeMacros, fromKeyboard, toKeyboard, type Macro } from '../src/protocol/macros';
 import { findPress, SwitchTrust } from '../src/presses';
+import { PRESETS } from '../src/presets';
 import { KEYS } from '../src/rb40';
 import { applySetup, fromFile, hasSecondLayout, newSaved, readSetup, sameSetup, switchKeys, toFile, withSecondLayout } from '../src/setup';
 
@@ -248,4 +249,14 @@ describe('battery', () => {
     expect(demo.light[4]).toEqual([1, 2]);
     vi.unstubAllGlobals();
   });
+});
+
+describe('presets', () => {
+  it.each(PRESETS.map((p) => [p.name, p] as const))('%s is a valid setup and lands on the keyboard unchanged', async (_, preset) => {
+    const { kb } = await connect();
+    expect(fromFile(toFile(preset), kb.macroCount, kb.macroSize).setup).toEqual(preset.setup);
+    expect(sameSetup(await applySetup(kb, preset.setup), preset.setup)).toBe(true);
+  });
+
+  it('come in the order Standard, Gaming', () => expect(PRESETS.map((p) => p.name)).toEqual(['Standard', 'Gaming']));
 });
