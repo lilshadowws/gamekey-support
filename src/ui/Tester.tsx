@@ -8,9 +8,11 @@ interface Props {
   presses: Presses;
   keymap: number[][];
   legends: Legends;
+  /** Main layer of the layout to show. */
+  first?: number;
 }
 
-export function Tester({ presses, keymap, legends }: Props) {
+export function Tester({ presses, keymap, legends, first = 0 }: Props) {
   const { lit, tested, last, reset } = presses;
   const pressed = last && describe(keymap[last.layer][last.index], legends);
   const done = tested.size >= KEYS.length;
@@ -23,7 +25,7 @@ export function Tester({ presses, keymap, legends }: Props) {
           {last && last.layer % LAYERS_PER_LAYOUT > 0 && ` · ${LAYER_NAMES[last.layer % LAYERS_PER_LAYOUT]}`}
         </span>
       </div>
-      <Board codes={keymap[0]} legends={legends} lit={lit} tested={tested} label="Your keyboard. Keys light up as you press them." />
+      <Board codes={keymap[first]} legends={legends} lit={lit} tested={tested} label="Your keyboard. Keys light up as you press them." />
       <button type="button" class="ghost" disabled={!tested.size} onClick={reset}>Start over</button>
     </section>
   );

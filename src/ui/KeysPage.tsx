@@ -29,7 +29,7 @@ export function KeysPage({ kb, setup, legends, busy, canUndo, onUndo, onKey, onK
   const layout = layoutOf(layer);
   const missing = layout === 1 && !hasSecondLayout(setup.keymap);
 
-  const presses = usePresses(kb, setup.keymap, busy, (index) => {
+  const presses = usePresses(kb, setup.keymap, busy, missing ? 0 : layout * LAYERS_PER_LAYOUT, (index) => {
     // Typing in the search box must not move the selection.
     if (follow && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName ?? '')) setTarget({ kind: 'key', index });
   });
@@ -104,7 +104,7 @@ export function KeysPage({ kb, setup, legends, busy, canUndo, onUndo, onKey, onK
         )}
       </div>
       <aside>
-        <Tester presses={presses} keymap={setup.keymap} legends={legends} />
+        <Tester presses={presses} keymap={setup.keymap} first={missing ? 0 : layout * LAYERS_PER_LAYOUT} legends={legends} />
       </aside>
     </div>
   );

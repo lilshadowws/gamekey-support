@@ -194,6 +194,10 @@ export function describe(code: number, legends: Legends): Described {
     const n = code - r.momentary;
     return { label: layerLabel(n), title: `${layerLabel(n)} while held (layer ${n})` };
   }
+  if (code === r.to || code === r.to + 3) {
+    const n = code === r.to ? 1 : 2;
+    return { label: `Layout ${n}`, title: `Switch to layout ${n}` };
+  }
   const layered: [number, string, string][] = [
     [r.toggle, 'Toggle', 'Turn layer # on or off'],
     [r.to, 'Go to', 'Switch to layer # only'],

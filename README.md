@@ -17,7 +17,8 @@ Settings are written to the keyboard itself, so nothing has to keep running afte
 - **Keys**: change any of the 42 keys on six layers, including Fn keys, shortcuts, tap-hold keys and the optional knob, with undo.
 - **Layouts**: put a second full layout on the keyboard and switch with a key press, or keep any number of setups in the
   browser (or as files) and load one onto the keyboard with a click.
-- **Presets**: Standard and Gaming come with the app (`src/presets`, ordinary setup files).
+- **Presets**: Standard and Gaming come with the app (`src/presets`, ordinary setup files), alone or both at once, with ↓ as the
+  key that switches between them.
 - **Lights**: one colour with brightness, or an effect with speed.
 - **Battery**: the level is shown as filled columns on screen. A switch on the Lights page can also show it on the keyboard
   in wired mode, as one colour from red to green, while the app is open. That colour is never stored in the keyboard.

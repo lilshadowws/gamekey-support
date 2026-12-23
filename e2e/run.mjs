@@ -232,6 +232,8 @@ await check('saves a macro in VIA format', async () => {
   await page.getByRole('button', { name: '+ Shortcut' }).click();
   await shot('4-macros');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Waits for the bytes, since an earlier "Saved" can still be showing.
+  await page.waitForFunction(() => __kb.macros[16] === 0xe0).catch(() => undefined);
   await status('Saved');
   assert.deepEqual(await page.evaluate(() => [...__kb.macros.slice(0, 18)]), [104, 105, 1, 4, 49, 48, 48, 124, 1, 2, 0xe0, 1, 1, 6, 1, 3, 0xe0, 0]);
 });
@@ -266,16 +268,27 @@ await check('saves a setup, restores the original, and switches back', async () 
 });
 
 await check('loads the built-in presets', async () => {
-  const preset = (name) => page.locator('.presets li', { hasText: name });
-  assert.equal(await page.locator('.presets li').count(), 2);
+  const preset = (name) => page.locator('.presets li').filter({ has: page.locator('b').getByText(name, { exact: true }) });
+  assert.equal(await page.locator('.presets li').count(), 3);
   await preset('Gaming').getByRole('button', { name: 'Load' }).click();
   await status('“Gaming” is on the keyboard');
   assert.deepEqual(await page.evaluate(() => [__kb.map[1], __kb.map[12], __kb.stored[4]]), [0x1e, 0x14, [190, 255]]);
   await preset('Gaming').getByText('On the keyboard').waitFor();
-  await shot('8-presets');
   await preset('Standard').getByRole('button', { name: 'Load' }).click();
   await status('“Standard” is on the keyboard');
   assert.deepEqual(await page.evaluate(() => [__kb.map[1], __kb.map[43], __kb.map[2 * 44]]), [0x14, 0x5221, 0x3a]);
+  await preset('Standard + Gaming').getByRole('button', { name: 'Load' }).click();
+  await status('“Standard + Gaming” is on the keyboard');
+  assert.deepEqual(await page.evaluate(() => [__kb.map[42], __kb.map[3 * 44 + 42], __kb.map[3 * 44 + 12], __kb.map[3 * 44 + 41]]), [0x5203, 0x5200, 0x14, 0x5224]);
+  await page.getByText('Press ↓ to switch, and ↓ to go back.').waitFor();
+  await shot('8-presets');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('button', { name: 'Layout 2' }).click();
+  await page.waitForTimeout(100);
+  await page.keyboard.press('KeyQ');
+  await live(12, 'tested');
+  await shot('9-test2');
+  await page.getByRole('button', { name: 'Layouts' }).first().click();
 });
 
 await check('downloads a setup and opens it again', async () => {

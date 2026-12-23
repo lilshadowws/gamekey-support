@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { describe, type Legends } from '../protocol/keycodes';
+import { FACTORY_LAYERS } from '../hid/demo';
 import { PRESETS } from '../presets';
 import { fromFile, hasSecondLayout, newSaved, sameSetup, switchKeys, toFile, withSecondLayout, type SavedSetup, type Setup } from '../setup';
 import { Board } from './Board';
@@ -52,7 +53,7 @@ function Presets(props: Props) {
           const active = sameSetup(s.setup, props.setup);
           return (
             <li key={s.id}>
-              <div><b>{s.name}</b> {active && <span class="active-tag">On the keyboard</span>}</div>
+              <div><b>{s.name}</b> {active && <span class="active-tag">On the keyboard</span>}<small>{s.hint}</small></div>
               <button type="button" class="primary" disabled={props.busy || active} onClick={() => loadSetup(props, s)}>Load</button>
             </li>
           );
@@ -68,8 +69,10 @@ function SecondLayout({ setup, legends, busy, onApply }: Props) {
   const exists = hasSecondLayout(setup.keymap);
   const { toSecond, toFirst } = switchKeys(setup.keymap);
   const name = ([layer, i]: [number, number]) => {
-    const main = describe(setup.keymap[layer < 3 ? 0 : 3][i], legends).label || 'the key right of ↑';
-    return layer % 3 === 0 ? main : `Fn + ${main}`;
+    // On a main layer the key's own label is "Layout 2", so call it by what is printed on it.
+    const code = layer % 3 === 0 ? FACTORY_LAYERS[0][i] : setup.keymap[layer < 3 ? 0 : 3][i];
+    const key = describe(code, legends).label || 'the key right of ↑';
+    return layer % 3 === 0 ? key : `Fn + ${key}`;
   };
 
   const create = async () => {

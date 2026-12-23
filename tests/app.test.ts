@@ -6,7 +6,7 @@ import { describe as label, keyGroups, layerTap, modTap, moveLayerKey } from '..
 import { Keyboard } from '../src/protocol/keyboard';
 import { decodeMacro, decodeMacros, encodeMacro, encodeMacros, fromKeyboard, toKeyboard, type Macro } from '../src/protocol/macros';
 import { findPress, SwitchTrust } from '../src/presses';
-import { PRESETS } from '../src/presets';
+import { PRESETS, SWITCH_KEY } from '../src/presets';
 import { KEYS } from '../src/rb40';
 import { applySetup, fromFile, hasSecondLayout, newSaved, readSetup, sameSetup, switchKeys, toFile, withSecondLayout } from '../src/setup';
 
@@ -184,7 +184,7 @@ describe('key tester', () => {
   it('gives up on a switch report that never matches', () => {
     const t = new SwitchTrust();
     for (let press = 0; press < 4; press++) {
-      t.pcSaw({ layer: 0, indexes: [5] });
+      t.pcSaw([5]);
       for (let i = 0; i < 5; i++) t.report(new Set());
     }
     expect(t.trusted).toBe(false);
@@ -193,7 +193,7 @@ describe('key tester', () => {
 
   it('trusts one that does, but not a stuck one', () => {
     const t = new SwitchTrust();
-    t.pcSaw({ layer: 0, indexes: [5] });
+    t.pcSaw([5]);
     t.report(new Set(KEYS.map((k) => k.index)));
     expect(t.trusted).toBe(false);
     t.report(new Set([5]));
@@ -258,5 +258,25 @@ describe('presets', () => {
     expect(sameSetup(await applySetup(kb, preset.setup), preset.setup)).toBe(true);
   });
 
-  it('come in the order Standard, Gaming', () => expect(PRESETS.map((p) => p.name)).toEqual(['Standard', 'Gaming']));
+  it('joins Gaming to Standard as layout 2 without losing a key', () => {
+    const [both, standard, gaming] = PRESETS.map((p) => p.setup);
+    expect([both, standard, gaming].map((s) => s.keymap.length)).toEqual([6, 6, 6]);
+    expect(KEYS.some((k) => k.index === SWITCH_KEY)).toBe(true);
+    // The switch key was empty in both layouts.
+    expect([standard.keymap[0][SWITCH_KEY], gaming.keymap[0][SWITCH_KEY]]).toEqual([0, 0]);
+    expect(switchKeys(both.keymap)).toEqual({ toSecond: [0, SWITCH_KEY], toFirst: [3, SWITCH_KEY] });
+    const differs = (a: number[], b: number[]) => a.flatMap((c, i) => (c === b[i] ? [] : [i]));
+    expect(differs(both.keymap[0], standard.keymap[0])).toEqual([SWITCH_KEY]);
+    expect(both.keymap.slice(1, 3)).toEqual(standard.keymap.slice(1, 3));
+    // Gaming is the same but for the switch and its Fn keys, which now open its own Fn layers.
+    const changed = [0, 1, 2].flatMap((l) => differs(both.keymap[l + 3], gaming.keymap[l]).map((i) => [gaming.keymap[l][i], both.keymap[l + 3][i]]));
+    expect(changed).toEqual([[0x5221, 0x5224], [0x412c, 0x442c], [0x5221, 0x5224], [0, 0x5200], [0x5222, 0x5225]]);
+    expect(both.knob).toEqual([...standard.knob.slice(0, 3), ...gaming.knob.slice(0, 3)]);
+  });
+
+  it('are told apart by the tester', () => {
+    const { keymap } = PRESETS[0].setup;
+    expect(findPress(keymap, 0x14)).toEqual({ layer: 0, indexes: [1] });
+    expect(findPress(keymap, 0x14, 3)).toEqual({ layer: 3, indexes: [12] });
+  });
 });

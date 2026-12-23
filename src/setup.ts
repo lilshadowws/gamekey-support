@@ -86,20 +86,40 @@ export function switchKeys(keymap: number[][]): { toSecond: [number, number] | n
   return { toSecond: find(0, LAYERS_PER_LAYOUT), toFirst: find(LAYERS_PER_LAYOUT, 0) };
 }
 
+/** A layout's three layers, with its Fn keys pointing at layers 3-5 instead of 0-2. */
+const asSecond = (layers: number[][]) =>
+  layers.slice(0, LAYERS_PER_LAYOUT).map((l) =>
+    l.map((c) => moveLayerKey(c, (n) => (n < LAYERS_PER_LAYOUT ? n + LAYERS_PER_LAYOUT : n))),
+  );
+
+const withSwitch = (keymap: number[][], layer: number, index: number) => {
+  keymap[layer][index] = RANGES.to + LAYERS_PER_LAYOUT;
+  keymap[layer + LAYERS_PER_LAYOUT][index] = RANGES.to;
+  return keymap;
+};
+
 /**
  * Copies layout 1 into layout 2 and puts a switch key on the Fn layer of each,
  * in the same place, so the same press toggles back and forth.
  */
 export function withSecondLayout(keymap: number[][], switchIndex: number): number[][] {
-  const next = keymap.map((l) => [...l]);
-  for (let l = 0; l < LAYERS_PER_LAYOUT; l++) {
-    next[l + LAYERS_PER_LAYOUT] = keymap[l].map((c) =>
-      moveLayerKey(c, (n) => (n < LAYERS_PER_LAYOUT ? n + LAYERS_PER_LAYOUT : n)),
-    );
-  }
-  next[1][switchIndex] = RANGES.to + LAYERS_PER_LAYOUT;
-  next[1 + LAYERS_PER_LAYOUT][switchIndex] = RANGES.to;
-  return next;
+  return withSwitch([...keymap.slice(0, LAYERS_PER_LAYOUT).map((l) => [...l]), ...asSecond(keymap)], 1, switchIndex);
+}
+
+/**
+ * Puts another setup's layout 1 beside the first one's, as layout 2. One key, in
+ * the same place on both main layers, jumps between them. Lights and macros stay
+ * the first one's.
+ */
+export function joinLayouts(first: Setup, second: Setup, switchIndex: number): Setup {
+  return {
+    ...first,
+    keymap: withSwitch([...first.keymap.slice(0, LAYERS_PER_LAYOUT).map((l) => [...l]), ...asSecond(second.keymap)], 0, switchIndex),
+    knob: [
+      ...first.knob.slice(0, LAYERS_PER_LAYOUT),
+      ...asSecond(second.knob.map((k) => [k.left, k.right])).map(([left, right]) => ({ left, right })),
+    ],
+  };
 }
 
 // Files -----------------------------------------------------------------------

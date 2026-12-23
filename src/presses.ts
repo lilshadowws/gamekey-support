@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Keyboard } from './protocol/keyboard';
+import { LAYERS_PER_LAYOUT } from './setup';
 import { usbCode } from './ui/physical';
 
 export interface Press {
@@ -8,11 +9,12 @@ export interface Press {
   indexes: number[];
 }
 
-/** Finds which keys could have sent a USB code, starting from the main layer. */
-export function findPress(keymap: number[][], usb: number): Press | null {
+/** Finds which keys could have sent a USB code, starting from the main layer of the given layout. */
+export function findPress(keymap: number[][], usb: number, first = 0): Press | null {
   const sends = (code: number) =>
     code === usb || (code > 0xff && code < 0x5000 && (code & 0xff) === usb);
-  for (let layer = 0; layer < keymap.length; layer++) {
+  for (let n = 0; n < keymap.length; n++) {
+    const layer = (first + n) % keymap.length;
     const indexes = keymap[layer].flatMap((code, i) => (sends(code) ? [i] : []));
     if (indexes.length) return { layer, indexes };
   }
@@ -26,21 +28,22 @@ export function findPress(keymap: number[][], usb: number): Press | null {
  */
 export class SwitchTrust {
   trusted = false;
-  private expected: { index: number; polls: number } | null = null;
+  private expected: { indexes: number[]; polls: number } | null = null;
   private misses = 0;
 
   get rejected() {
     return this.misses >= 4;
   }
 
-  pcSaw(press: Press) {
-    if (!this.trusted && press.layer === 0 && press.indexes.length === 1) this.expected = { index: press.indexes[0], polls: 5 };
+  /** Takes the places the key can be: one for each layout, since the PC can't tell which is in use. */
+  pcSaw(indexes: number[]) {
+    if (!this.trusted && indexes.length) this.expected = { indexes, polls: 5 };
   }
 
   report(down: Set<number>) {
     if (this.trusted || !this.expected) return;
     // More keys than fingers means the report isn't a list of switches.
-    if (down.has(this.expected.index) && down.size <= 10) this.trusted = true;
+    if (this.expected.indexes.some((i) => down.has(i)) && down.size <= 10) this.trusted = true;
     else if (--this.expected.polls <= 0) {
       this.misses++;
       this.expected = null;
@@ -58,12 +61,12 @@ export interface Presses {
   reset: () => void;
 }
 
-export function usePresses(kb: Keyboard, keymap: number[][], busy: boolean, onPress?: (index: number) => void): Presses {
+export function usePresses(kb: Keyboard, keymap: number[][], busy: boolean, first = 0, onPress?: (index: number) => void): Presses {
   const [lit, setLit] = useState<Set<number>>(new Set());
   const [tested, setTested] = useState<Set<number>>(new Set());
   const [last, setLast] = useState<Presses['last']>(null);
-  const live = useRef({ keymap, busy, onPress });
-  live.current = { keymap, busy, onPress };
+  const live = useRef({ keymap, busy, first, onPress });
+  live.current = { keymap, busy, first, onPress };
 
   useEffect(() => {
     const trust = new SwitchTrust();
@@ -90,9 +93,14 @@ export function usePresses(kb: Keyboard, keymap: number[][], busy: boolean, onPr
       // Stops Space from scrolling and Tab from wandering off, but leaves text fields and keyboard navigation alone.
       if (idle) e.preventDefault();
       const usb = usbCode(e.code);
-      const found = usb === undefined ? null : findPress(live.current.keymap, usb);
+      const found = usb === undefined ? null : findPress(live.current.keymap, usb, live.current.first);
       if (e.repeat || !found) return;
-      trust.pcSaw(found);
+      trust.pcSaw(
+        [0, LAYERS_PER_LAYOUT].flatMap((main) => {
+          const there = findPress([live.current.keymap[main]], usb!)?.indexes ?? [];
+          return there.length === 1 ? there : [];
+        }),
+      );
       if (trust.trusted) return;
       held.set(e.code, found);
       press(found);
@@ -124,7 +132,7 @@ export function usePresses(kb: Keyboard, keymap: number[][], busy: boolean, onPr
           trust.report(down);
           if (trust.trusted) {
             const before = switches;
-            [...down].filter((i) => !before.has(i)).forEach((i) => press({ layer: 0, indexes: [i] }));
+            [...down].filter((i) => !before.has(i)).forEach((i) => press({ layer: live.current.first, indexes: [i] }));
             release([...before].filter((i) => !down.has(i)));
             switches = down;
           }
