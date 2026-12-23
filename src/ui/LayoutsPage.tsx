@@ -57,28 +57,27 @@ function SecondLayout({ setup, legends, busy, onApply }: Props) {
     <section class="panel">
       <header>
         <div>
-          <h2>Two layouts on the keyboard</h2>
-          <p class="now">
+          <h2>Layout 2</h2>
+          <p class="hint">
             {exists && toSecond && toFirst
-              ? <>Press <b>{name(toSecond)}</b> to go to layout 2 and <b>{name(toFirst)}</b> to come back. This works without this page, on any computer.</>
+              ? <>Press <b>{name(toSecond)}</b> to switch, and <b>{name(toFirst)}</b> to go back.</>
               : exists
-                ? 'Layout 2 has keys, but there is no key to switch both ways. Create it again, or add “Go to 3” and “Go to 0” on the Keys page.'
-                : 'Keep a second complete layout on the keyboard and switch with one key press, on any computer. It starts as a copy of layout 1, and you change it on the Keys page.'}
+                ? 'It has keys but no way to switch. Start it again to fix that.'
+                : 'A second layout, one key press away. Starts as a copy of layout 1.'}
           </p>
         </div>
-        {!choosing && <button type="button" class={exists ? '' : 'primary'} disabled={busy} onClick={() => setChoosing(true)}>{exists ? 'Start layout 2 again' : 'Create layout 2'}</button>}
+        {!choosing && <button type="button" class={exists ? '' : 'primary'} disabled={busy} onClick={() => setChoosing(true)}>{exists ? 'Start again' : 'Create layout 2'}</button>}
       </header>
       {choosing && (
         <>
-          <p><b>Pick the switch key.</b> These are the free keys on your Fn layer. You will press Fn (hold the right spacebar) together with the one you choose.</p>
+          <p class="lead">Pick a switch key. You'll press it together with Fn.</p>
           <Board codes={setup.keymap[0]} legends={legends} selected={place} enabled={(i) => setup.keymap[1][i] === 0 && (setup.keymap[0][i] < 0x4000)} onSelect={setPlace} />
           <div class="row end">
             <button type="button" onClick={() => { setChoosing(false); setPlace(null); }}>Cancel</button>
-            <button type="button" class="primary" disabled={busy || place === null} onClick={() => void create()}>Put layout 2 on the keyboard</button>
+            <button type="button" class="primary" disabled={busy || place === null} onClick={() => void create()}>Create</button>
           </div>
         </>
       )}
-      <p class="hint">After unplugging or switching off, the keyboard should start in layout 1 again.</p>
     </section>
   );
 }
@@ -119,9 +118,9 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
       <header>
         <div>
           <h2>Saved setups</h2>
-          <p class="now">A setup is everything at once: all layers, macros and lights. Setups are kept in this browser. Download the ones you don't want to lose.</p>
+          <p class="hint">Keys, macros and lights together, kept in this browser.</p>
         </div>
-        <label class="button">Open a file<input type="file" accept="application/json,.json" onChange={(e) => void importFile(e.currentTarget)} /></label>
+        <label class="button">Open file<input type="file" accept="application/json,.json" onChange={(e) => void importFile(e.currentTarget)} /></label>
       </header>
       <ul class="setups">
         {saved.map((s) => {
@@ -130,9 +129,9 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
             <li key={s.id}>
               <div>
                 <b>{s.name}</b> {active && <span class="active-tag">On the keyboard</span>}
-                <small>{s.original ? 'Automatic backup, ' : ''}{new Date(s.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small>
+                <small>{s.original ? 'Backup, ' : ''}{new Date(s.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small>
               </div>
-              <button type="button" class="primary" disabled={busy || active} onClick={() => load(s)}>Load onto keyboard</button>
+              <button type="button" class="primary" disabled={busy || active} onClick={() => load(s)}>Load</button>
               <button type="button" onClick={() => download(s)}>Download</button>
               {!s.original && <button type="button" class="quiet" aria-label={`Delete ${s.name}`} onClick={() => confirm(`Delete “${s.name}” from this browser?`) && onSaved(saved.filter((o) => o.id !== s.id))}>✕</button>}
             </li>
@@ -140,8 +139,8 @@ function SavedSetups({ setup, saved, busy, macroCount, macroSize, onSaved, onApp
         })}
       </ul>
       <form class="row" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <input type="text" maxLength={60} placeholder="Name, for example Gaming" aria-label="Setup name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
-        <button type="submit" class="primary" disabled={busy || !name.trim()}>Save what's on the keyboard</button>
+        <input type="text" maxLength={60} placeholder="Gaming" aria-label="Setup name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+        <button type="submit" class="primary" disabled={busy || !name.trim()}>Save current</button>
       </form>
     </section>
   );

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DemoKeyboard } from '../hid/demo';
+import { DemoKeyboard, FACTORY_LAYERS } from '../hid/demo';
 import { rememberedKeyboards, requestKeyboard, WebHidTransport, webHidAvailable, type Transport } from '../hid/transport';
 import type { Legends } from '../protocol/keycodes';
 import { Keyboard, type Knob, type Lighting } from '../protocol/keyboard';
 import type { Macro } from '../protocol/macros';
 import { applySetup, loadSaved, newSaved, readSetup, storeSaved, type SavedSetup, type Setup } from '../setup';
+import { Board } from './Board';
 import { toHex } from './colour';
 import { KeysPage } from './KeysPage';
 import { LayoutsPage } from './LayoutsPage';
 import { LightingPage } from './LightingPage';
 import { MacrosPage } from './MacrosPage';
+import { TestPage } from './TestPage';
 
-const PAGES = ['Keys', 'Layouts', 'Lighting', 'Macros'] as const;
+const PAGES = ['Keys', 'Layouts', 'Lights', 'Macros', 'Test'] as const;
 type Page = (typeof PAGES)[number];
 type Status = { kind: 'saved' | 'busy' | 'error' | 'info'; text: string };
 
@@ -71,7 +73,7 @@ export function App() {
       setUndo([]);
       setSetup(current);
       setKb(keyboard);
-      setStatus(transport.isDemo ? { kind: 'info', text: 'Demo: nothing here reaches a real keyboard.' } : { kind: 'saved', text: 'Connected' });
+      setStatus(transport.isDemo ? { kind: 'info', text: 'Nothing here reaches a real keyboard' } : { kind: 'saved', text: 'Connected' });
     } catch (e) {
       await transport?.close().catch(() => undefined);
       setStatus({ kind: 'error', text: message(e) });
@@ -120,7 +122,7 @@ export function App() {
   };
 
   /** Runs one change on the keyboard; on failure re-reads it so the screen shows the truth. */
-  const run = async (busyText: string, job: () => Promise<Partial<Setup>>, doneText = 'Saved on the keyboard') => {
+  const run = async (busyText: string, job: () => Promise<Partial<Setup>>, doneText = 'Saved') => {
     if (!kb) return false;
     setBusy(true);
     setStatus({ kind: 'busy', text: busyText });
@@ -231,7 +233,7 @@ export function App() {
       const lighting = await kb.readLighting();
       if (!q.next && !q.saveTimer) {
         setSetup((s) => s && { ...s, lighting });
-        setStatus({ kind: 'saved', text: 'Saved on the keyboard' });
+        setStatus({ kind: 'saved', text: 'Saved' });
       }
     } catch (e) {
       setStatus({ kind: 'error', text: message(e) });
@@ -248,6 +250,22 @@ export function App() {
     if (ok) setUndo([]);
     return ok;
   };
+
+  // A clicked button keeps focus, and Space or Enter would then press it again
+  // while the person is only trying out keys.
+  useEffect(() => {
+    const drop = (e: MouseEvent) => {
+      if (e.detail > 0 && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+    };
+    window.addEventListener('click', drop);
+    return () => window.removeEventListener('click', drop);
+  }, []);
+
+  useEffect(() => {
+    if (status?.kind !== 'saved') return;
+    const t = setTimeout(() => setStatus(null), 2500);
+    return () => clearTimeout(t);
+  }, [status]);
 
   const pickLegends = (value: Legends) => {
     setLegends(value);
@@ -268,27 +286,26 @@ export function App() {
             <button type="button" key={p} class={page === p ? 'on' : ''} aria-current={page === p ? 'page' : undefined} onClick={() => setPage(p)}>{p}</button>
           ))}
         </nav>
-        <label class="legends">Key labels{' '}
-          <select value={legends} onChange={(e) => pickLegends(e.currentTarget.value as Legends)}>
-            <option value="us">English (QWERTY)</option>
-            <option value="de">German (QWERTZ)</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => void disconnect()}>{isDemo ? 'Leave demo' : 'Disconnect'}</button>
+        <select class="legends" aria-label="Key labels" value={legends} onChange={(e) => pickLegends(e.currentTarget.value as Legends)}>
+          <option value="us">QWERTY</option>
+          <option value="de">QWERTZ</option>
+        </select>
+        <button type="button" class="ghost" onClick={() => void disconnect()}>{isDemo ? 'Leave demo' : 'Disconnect'}</button>
       </header>
-      <div class={`status ${status?.kind ?? ''}`} role="status">
-        {isDemo && <b class="demo-tag">Demo</b>} {status?.text}
-      </div>
       <main style={{ '--glow': lighting.effect === 0 ? 'transparent' : toHex(lighting.hue, lighting.sat) }}>
         {page === 'Keys' && (
-          <KeysPage setup={setup} legends={legends} macroCount={kb.macroCount} busy={busy} canUndo={undo.length > 0} onUndo={onUndo} onKey={onKey} onKnob={onKnob} />
+          <KeysPage kb={kb} setup={setup} legends={legends} busy={busy} canUndo={undo.length > 0} onUndo={onUndo} onKey={onKey} onKnob={onKnob} onCreateLayout={() => setPage('Layouts')} />
         )}
         {page === 'Layouts' && (
           <LayoutsPage setup={setup} saved={saved} legends={legends} busy={busy} macroCount={kb.macroCount} macroSize={kb.macroSize} onSaved={keepSaved} onApply={onApply} read={() => readSetup(kb)} onError={(text) => setStatus({ kind: 'error', text })} />
         )}
-        {page === 'Lighting' && <LightingPage value={lighting} onChange={onLighting} />}
+        {page === 'Lights' && <LightingPage value={lighting} onChange={onLighting} />}
         {page === 'Macros' && <MacrosPage macros={setup.macros} size={kb.macroSize} legends={legends} busy={busy} onSave={onMacros} />}
+        {page === 'Test' && <TestPage kb={kb} keymap={setup.keymap} legends={legends} busy={busy} />}
       </main>
+      <div class={`status ${status?.kind ?? ''}`} role="status">
+        {status && isDemo && <b class="demo-tag">Demo</b>}{status && ` ${status.text}`}
+      </div>
     </div>
   );
 }
@@ -297,29 +314,20 @@ function Welcome({ busy, status, onConnect, onDemo }: { busy: boolean; status: S
   const supported = webHidAvailable();
   return (
     <main class="welcome">
-      <h1>RB40 <em>Studio</em></h1>
-      <p>Change the keys, layouts, lights and macros of your Raven Boy RB40. Everything is saved on the keyboard, so you can close this page when you are done.</p>
-      {supported ? (
-        <ol>
-          <li>Plug the keyboard in with its USB cable. It can't be changed over 2.4G or Bluetooth.</li>
-          <li>Close VIA or Vial if either is open.</li>
-          <li>Press Connect and choose RB40 in the list.</li>
-        </ol>
-      ) : (
-        <p class="problem" role="alert">This browser can't talk to USB keyboards. Please open this page in Chrome or Edge on a computer.</p>
-      )}
+      <h1>RB40 Studio</h1>
+      <p class="lead">Your keys, your layouts, your lights. Saved on the keyboard.</p>
       <div class="row">
         <button type="button" class="primary big" disabled={!supported || busy} onClick={onConnect}>Connect</button>
-        <button type="button" class="big" disabled={busy} onClick={onDemo}>Try the demo</button>
+        <button type="button" class="ghost big" disabled={busy} onClick={onDemo}>Try the demo</button>
       </div>
+      {supported
+        ? <p class="hint">Use the USB cable, not 2.4G or Bluetooth.</p>
+        : <p class="problem" role="alert">Open this page in Chrome or Edge on a computer.</p>}
       {status && <p class={status.kind === 'error' ? 'problem' : 'hint'} role="status">{status.text}</p>}
+      <Board codes={FACTORY_LAYERS[0]} legends="us" label="The RB40 keyboard" />
       <details>
-        <summary>The RB40 isn't in the list</summary>
-        <ul>
-          <li>Try another USB-C cable. Some only charge.</li>
-          <li>Unplug the 2.4G receiver and plug the cable in again.</li>
-          <li>Plug straight into the computer instead of a hub.</li>
-        </ul>
+        <summary>RB40 not in the list?</summary>
+        <p class="hint">Try another USB-C cable, since some only charge. Unplug the 2.4G receiver, and close VIA if it's open.</p>
       </details>
     </main>
   );

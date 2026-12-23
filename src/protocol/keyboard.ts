@@ -4,6 +4,7 @@ import { decodeMacros, encodeMacros, type Macro } from './macros';
 
 const CMD = {
   protocolVersion: 0x01,
+  getValue: 0x02,
   getKeycode: 0x04,
   setKeycode: 0x05,
   lightSet: 0x07,
@@ -21,6 +22,7 @@ const CMD = {
 } as const;
 
 const LIGHT = { brightness: 1, effect: 2, speed: 3, colour: 4 } as const;
+const SWITCH_STATE = 0x03;
 const CHUNK = 28;
 
 const hi = (n: number) => (n >> 8) & 0xff;
@@ -91,6 +93,19 @@ export class Keyboard {
         return (bytes[at] << 8) | bytes[at + 1];
       }),
     );
+  }
+
+  /** Key positions whose switches are down right now, or null when the keyboard can't say. */
+  async readSwitches(): Promise<Set<number> | null> {
+    const r = await this.transport.send([CMD.getValue, SWITCH_STATE, 0]);
+    if (r[0] === CMD.unhandled) return null;
+    const down = new Set<number>();
+    for (let row = 0; row < RB40.rows; row++) {
+      // Two bytes per row, high byte first.
+      const bits = (r[3 + row * 2] << 8) | r[4 + row * 2];
+      for (let col = 0; col < RB40.cols; col++) if (bits & (1 << col)) down.add(row * RB40.cols + col);
+    }
+    return down;
   }
 
   // Knob --------------------------------------------------------------------

@@ -7,34 +7,52 @@ interface Props {
   selected?: number | null;
   /** Keys that can be clicked; all of them when left out. */
   enabled?: (index: number) => boolean;
-  glow?: string;
-  onSelect: (index: number) => void;
+  /** Without this the board is a picture, not a set of buttons. */
+  onSelect?: (index: number) => void;
+  lit?: Set<number>;
+  tested?: Set<number>;
+  label?: string;
 }
 
-export function Board({ codes, legends, selected, enabled, glow, onSelect }: Props) {
+/** The RB40, drawn as a see-through purple case. */
+export function Board({ codes, legends, selected, enabled, onSelect, lit, tested, label }: Props) {
   return (
-    <div class="board" style={glow ? { '--glow': glow } : undefined}>
+    <div class={onSelect ? 'board' : 'board still'} role={onSelect ? undefined : 'img'} aria-label={onSelect ? undefined : label}>
       <div class="plate">
         {KEYS.map((key) => {
           const d = describe(codes[key.index], legends);
-          return (
+          const cls = ['cap'];
+          if (selected === key.index) cls.push('selected');
+          if (lit?.has(key.index)) cls.push('lit');
+          if (tested?.has(key.index)) cls.push('tested');
+          if (d.label.length > 5) cls.push('long');
+          if (d.label.length === 1) cls.push('single');
+          const props = {
+            class: cls.join(' '),
+            style: { left: `${(key.x / 12) * 100}%`, top: `${key.y * 25}%`, width: `${(key.w / 12) * 100}%` },
+            'data-key': key.index,
+          };
+          const face = (
+            <span class="face">
+              <span class="legend">{d.label}</span>
+              {d.hold && <span class="hold">{d.hold}</span>}
+            </span>
+          );
+          return onSelect ? (
             <button
               key={key.index}
               type="button"
-              class={`cap${selected === key.index ? ' selected' : ''}${d.label.length > 5 ? ' long' : ''}${d.label.length === 1 ? ' single' : ''}`}
-              style={{ left: `${(key.x / 12) * 100}%`, top: `${key.y * 25}%`, width: `${(key.w / 12) * 100}%` }}
+              {...props}
               title={d.title}
               aria-label={d.title}
               aria-pressed={selected === key.index}
               disabled={enabled ? !enabled(key.index) : false}
-              data-key={key.index}
               onClick={() => onSelect(key.index)}
             >
-              <span class="face">
-                <span class="legend">{d.label}</span>
-                {d.hold && <span class="hold">{d.hold}</span>}
-              </span>
+              {face}
             </button>
+          ) : (
+            <span key={key.index} {...props}>{face}</span>
           );
         })}
       </div>

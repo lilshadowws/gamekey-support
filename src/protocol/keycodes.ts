@@ -103,30 +103,41 @@ const GERMAN: Record<number, string> = {
   0x33: 'Ö', 0x34: 'Ä', 0x35: '^', 0x38: '-', 0x64: '<',
 };
 
+/** What holding a layer key is called. Each layout has three layers: main, Fn and Fn 2. */
+export function layerLabel(layer: number): string {
+  return ['', 'Fn', 'Fn 2', '', 'Fn (L2)', 'Fn 2 (L2)'][layer] || `Layer ${layer}`;
+}
+
+/** The part of a key that acts on a tap, if it can be combined with a layer on hold. */
+export function tapPart(code: number): number | null {
+  const tap = code >= RANGES.modTap && code < RANGES.layerTap + 0x1000 ? code & 0xff : code;
+  return tap >= 4 && tap <= 0xff ? tap : null;
+}
+
 export function keyGroups(layerCount: number, macroCount: number): KeyGroup[] {
   const r = RANGES;
   const layers = Array.from({ length: layerCount }, (_, i) => i);
   return [
     { name: 'Basic', keys: [...LETTERS, ...DIGITS, ...SYMBOLS, ...EDITING, ...MODIFIERS] },
-    { name: 'F-keys & numpad', keys: [...FKEYS, ...NUMPAD] },
-    { name: 'Media & mouse', keys: [...MEDIA, ...MOUSE] },
+    { name: 'F-keys', keys: [...FKEYS, ...NUMPAD] },
+    { name: 'Media', keys: [...MEDIA, ...MOUSE] },
     {
       name: 'Layers',
-      hint: 'Hold: active while pressed. Toggle: on until pressed again. Go to: switches and stays there.',
+      hint: 'Fn: while held. Toggle: on and off. Go to: switch and stay.',
       keys: [
-        ...layers.map((n) => k(r.momentary + n, `Hold ${n}`, `Layer ${n} while held, MO(${n})`)),
+        ...layers.map((n) => k(r.momentary + n, layerLabel(n), `Layer ${n} while held, MO(${n})`)),
         ...layers.map((n) => k(r.toggle + n, `Toggle ${n}`, `Turn layer ${n} on or off, TG(${n})`)),
         ...layers.map((n) => k(r.to + n, `Go to ${n}`, `Switch to layer ${n}, TO(${n})`)),
         ...layers.map((n) => k(r.oneShotLayer + n, `Once ${n}`, `Layer ${n} for the next key, OSL(${n})`)),
       ],
     },
-    { name: 'Lighting', keys: LIGHTS },
+    { name: 'Lights', keys: LIGHTS },
     {
       name: 'Macros',
-      hint: 'Set what each macro does on the Macros page.',
+      hint: 'Build them on the Macros page.',
       keys: Array.from({ length: macroCount }, (_, i) => k(r.macro + i, `M${i}`, `Macro ${i}`)),
     },
-    { name: 'Keyboard', hint: "The maker's own functions, probably for switching between cable, 2.4G and Bluetooth. Names with a question mark are guesses.", keys: BOARD },
+    { name: 'Board', hint: 'Built-in functions of the RB40. A question mark means the name is a guess.', keys: BOARD },
   ];
 }
 
@@ -177,10 +188,13 @@ export function describe(code: number, legends: Legends): Described {
   if (within(code, r.layerTap, 0x1000)) {
     const base = describe(code & 0xff, legends);
     const layer = (code >> 8) & 0xf;
-    return { label: base.label, hold: `Layer ${layer}`, title: `Tap: ${base.title}. Hold: layer ${layer}` };
+    return { label: base.label, hold: layerLabel(layer), title: `Tap: ${base.title}. Hold: ${layerLabel(layer)}` };
+  }
+  if (within(code, r.momentary, 32)) {
+    const n = code - r.momentary;
+    return { label: layerLabel(n), title: `${layerLabel(n)} while held (layer ${n})` };
   }
   const layered: [number, string, string][] = [
-    [r.momentary, 'Hold', 'Layer # while held'],
     [r.toggle, 'Toggle', 'Turn layer # on or off'],
     [r.to, 'Go to', 'Switch to layer # only'],
     [r.oneShotLayer, 'Once', 'Layer # for the next key'],

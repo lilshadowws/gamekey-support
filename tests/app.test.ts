@@ -4,6 +4,7 @@ import { isReplyTo } from '../src/hid/transport';
 import { describe as label, keyGroups, layerTap, modTap, moveLayerKey } from '../src/protocol/keycodes';
 import { Keyboard } from '../src/protocol/keyboard';
 import { decodeMacro, decodeMacros, encodeMacro, encodeMacros, fromKeyboard, toKeyboard, type Macro } from '../src/protocol/macros';
+import { findPress, SwitchTrust } from '../src/presses';
 import { KEYS } from '../src/rb40';
 import { applySetup, fromFile, hasSecondLayout, newSaved, readSetup, sameSetup, switchKeys, toFile, withSecondLayout } from '../src/setup';
 
@@ -40,8 +41,8 @@ describe('RB40 layout', () => {
 
 describe('keycodes', () => {
   it('names real and composed keys', () => {
-    expect(label(0x412c, 'us')).toMatchObject({ label: 'Space', hold: 'Layer 1' });
-    expect(label(0x5222, 'us').label).toBe('Hold 2');
+    expect(label(0x412c, 'us')).toMatchObject({ label: 'Space', hold: 'Fn' });
+    expect(label(0x5222, 'us').label).toBe('Fn 2');
     expect(label(0x0106, 'us').label).toBe('Ctrl+C');
     expect(label(0x1c, 'de').label).toBe('Z');
     expect(label(modTap(2, 4), 'us')).toMatchObject({ label: 'A', hold: 'Shift' });
@@ -166,5 +167,34 @@ describe('setups', () => {
     const short = JSON.parse(text);
     short.setup.keymap[0].pop();
     expect(() => fromFile(JSON.stringify(short), 16, 2220)).toThrow(/damaged/);
+  });
+});
+
+describe('key tester', () => {
+  it('finds the pressed key, Fn layers included', () => {
+    expect(findPress(FACTORY_LAYERS, 0x05)).toEqual({ layer: 0, indexes: [29] });
+    expect(findPress(FACTORY_LAYERS, 0x1e)).toEqual({ layer: 1, indexes: [1] });
+    expect(findPress(FACTORY_LAYERS, 0x35)).toEqual({ layer: 1, indexes: [0] });
+    expect(findPress(FACTORY_LAYERS, 0x2c)).toEqual({ layer: 0, indexes: [37, 38] });
+    expect(findPress(FACTORY_LAYERS, 0x68)).toBeNull();
+  });
+
+  it('gives up on a switch report that never matches', () => {
+    const t = new SwitchTrust();
+    for (let press = 0; press < 4; press++) {
+      t.pcSaw({ layer: 0, indexes: [5] });
+      for (let i = 0; i < 5; i++) t.report(new Set());
+    }
+    expect(t.trusted).toBe(false);
+    expect(t.rejected).toBe(true);
+  });
+
+  it('trusts one that does, but not a stuck one', () => {
+    const t = new SwitchTrust();
+    t.pcSaw({ layer: 0, indexes: [5] });
+    t.report(new Set(KEYS.map((k) => k.index)));
+    expect(t.trusted).toBe(false);
+    t.report(new Set([5]));
+    expect(t.trusted).toBe(true);
   });
 });

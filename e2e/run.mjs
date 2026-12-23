@@ -12,8 +12,9 @@ const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
 const browser = await playwright.chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1200, height: 900 }, locale: 'en-GB' });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
 const page = await context.newPage();
+page.setDefaultTimeout(8000);
 const problems = [];
 page.on('pageerror', (e) => problems.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
@@ -36,7 +37,7 @@ await check('WebHID exists when the file is opened directly', async () => {
 await context.addInitScript(() => {
   const L0 = [0x29,0x14,0x1a,8,0x15,0x17,0x1c,0x18,0xc,0x12,0x13,0x39,4,0x16,7,9,0xa,0xb,0xd,0xe,0xf,0x28,0xe1,0x1d,0x1b,6,0x19,0x10,0x11,5,0xe5,0x52,0,0xe0,0xe3,0xe2,0,0x2c,0x412c,0,0x2a,0x50,0x51,0x4f];
   const L1 = [0x235,0x1e,0x1f,0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x2b,0x7821,0x7822,0x7823,0x7824,0x7825,0x7826,0x7827,0x7828,0x7829,0x782a,0xe1,0x7e01,0x7e04,0x7e05,0x7e02,0x7820,0x7e08,0x7e00,0xe5,0,0,0,0,0,0,0x5222,0,0,0x4c,0,0,0];
-  const kb = (window.__kb = { map: [...L0, ...L1, ...Array(176).fill(0)], macros: new Uint8Array(2220), knob: {}, light: { 1: [132], 2: [13], 3: [127], 4: [32, 191] }, stored: null, dropped: 0, n: 0, writes: 0 });
+  const kb = (window.__kb = { map: [...L0, ...L1, ...Array(176).fill(0)], macros: new Uint8Array(2220), knob: {}, light: { 1: [132], 2: [13], 3: [127], 4: [32, 191] }, stored: null, down: [], dropped: 0, n: 0, seen: 0, mute: false, writes: 0 });
   const target = new EventTarget();
   const device = {
     vendorId: 0x28e9, productId: 0xcb6f, productName: 'RB40', opened: false,
@@ -56,11 +57,13 @@ await context.addInitScript(() => {
         case 0x15: kb.knob[`${p[1]},${p[3]}`] = (p[4] << 8) | p[5]; break;
         case 7: if (p[1] === 3 && kb.light[p[2]]) kb.light[p[2]] = [...p.slice(3, 3 + kb.light[p[2]].length)]; else p[0] = 255; break;
         case 8: if (p[1] === 3 && kb.light[p[2]]) p.set(kb.light[p[2]], 3); else p[0] = 255; break;
+        case 2: if (p[1] === 3 && !kb.mute) for (const i of kb.down) { const r = Math.floor(i / 11), c = i % 11; p[3 + r * 2 + (c < 8 ? 1 : 0)] |= 1 << (c & 7); } else p[0] = 255; break;
         case 9: kb.stored = structuredClone(kb.light); break;
         default: p[0] = 255;
       }
       // Now and then a reply gets lost, as on a real cable.
       if (++kb.n % 97 === 0) { kb.dropped++; return; }
+      if (p[0] === 2 && kb.down.length) kb.seen++;
       setTimeout(() => target.dispatchEvent(Object.assign(new Event('inputreport'), { data: new DataView(p.buffer), device })), 1);
     },
   };
@@ -73,22 +76,23 @@ await context.addInitScript(() => {
 });
 
 const status = (text) => page.locator('.status', { hasText: text }).waitFor({ timeout: 15000 });
-const key = (i) => page.locator(`[data-key="${i}"]`);
+const key = (i) => page.locator(`button[data-key="${i}"]`);
+const live = (i, cls) => page.locator(`.tester [data-key="${i}"].${cls}`).waitFor({ timeout: 3000 });
 
 await check('connects and shows the real keymap', async () => {
   await page.goto(page_url);
   await shot('1-welcome');
   await page.getByRole('button', { name: 'Connect' }).click();
   await status('Connected');
-  assert.equal(await page.locator('.cap').count(), 42);
-  assert.equal(await key(38).innerText(), 'Space\nLayer 1');
+  assert.equal(await page.locator('.editor .cap').count(), 42);
+  assert.equal(await key(38).innerText(), 'Space\nFn');
   assert.equal(await page.evaluate(() => __kb.writes), 0);
 });
 
 await check('gives the dead key a function and undoes it', async () => {
   await key(32).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).or(page.locator('.code', { hasText: /^Del$/ })).first().click();
-  await status('Saved on the keyboard');
+  await status('Saved');
   assert.equal(await page.evaluate(() => __kb.map[32]), 0x4c);
   await shot('2-keys');
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -98,32 +102,95 @@ await check('gives the dead key a function and undoes it', async () => {
 
 await check('builds shortcut and tap-hold keys, and searches', async () => {
   await key(32).click();
-  await page.getByRole('button', { name: 'Shortcuts & tap-hold' }).click();
+  await page.getByRole('button', { name: 'Combos' }).click();
   await page.getByRole('button', { name: 'Use Ctrl+C' }).click();
-  await status('Saved on the keyboard');
+  await status('Saved');
   assert.equal(await page.evaluate(() => __kb.map[32]), 0x0106);
-  await page.getByRole('button', { name: 'Tap for key, hold for layer' }).click();
+  await page.getByRole('button', { name: 'Tap key, hold layer' }).click();
   await page.getByRole('button', { name: /^Use C/ }).click();
   await page.waitForFunction(() => __kb.map[32] === 0x4106);
   await page.getByRole('searchbox').fill('volume up');
-  await page.locator('.code').first().click();
+  await page.locator('.codes:not(.fn) .code').first().click();
   await page.waitForFunction(() => __kb.map[32] === 0xa9);
 });
 
+await check('turns keys into Fn keys', async () => {
+  const fn = page.getByRole('group', { name: 'Fn key', exact: true });
+  await key(32).click();
+  await fn.getByRole('button', { name: 'Fn', exact: true }).click();
+  await page.waitForFunction(() => __kb.map[32] === 0x5221);
+  await shot('2c-fn');
+  await key(11).click(); // Caps keeps its tap
+  await fn.getByRole('button', { name: 'Caps, hold for Fn', exact: true }).click();
+  await page.waitForFunction(() => __kb.map[11] === 0x4139);
+  await fn.getByRole('button', { name: 'Caps, hold for Fn 2', exact: true }).click();
+  await page.waitForFunction(() => __kb.map[11] === 0x4239);
+  for (const want of [0x4139, 0x39]) {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForFunction((w) => __kb.map[11] === w, want);
+  }
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForFunction(() => __kb.map[32] === 0xa9);
+  await page.getByRole('group', { name: 'Layer', exact: true }).getByRole('button', { name: 'Fn', exact: true }).click();
+  assert.deepEqual(await fn.getByRole('button', { name: /^Fn/ }).allInnerTexts(), ['Fn 2']);
+  await page.getByRole('group', { name: 'Layer', exact: true }).getByRole('button', { name: 'Main', exact: true }).click();
+});
+
+await check('flashes keys beside the editor, without changing anything', async () => {
+  const writes = await page.evaluate(() => __kb.writes);
+  await key(5).click();
+  await page.locator('.editor h2', { hasText: 'T' }).waitFor();
+  await page.keyboard.down('KeyB');
+  await live(29, 'lit');
+  await page.locator('.lcd', { hasText: 'B' }).waitFor();
+  await shot('2b-live');
+  await page.keyboard.up('KeyB');
+  await live(29, 'tested');
+  await page.waitForFunction(() => !document.querySelector('.tester .lit'));
+  await page.keyboard.press('Digit1'); // Fn + Q
+  await live(1, 'tested');
+  for (const k of ['Space', 'Enter', 'Tab']) await page.keyboard.press(k);
+  assert.equal(await page.evaluate(() => __kb.writes), writes);
+  assert.equal(await key(5).getAttribute('aria-pressed'), 'true');
+});
+
 await check('selects a key when it is pressed', async () => {
-  await page.getByLabel('Select a key by pressing it on the keyboard').check();
+  await page.getByLabel('Pick keys by pressing them').check();
   await page.waitForTimeout(100);
   await page.keyboard.press('KeyB');
-  await page.locator('[data-key="29"][aria-pressed="true"]').waitFor({ timeout: 2000 });
-  await page.keyboard.press('Space');
-  await page.getByLabel('Select a key by pressing it on the keyboard').uncheck();
+  await page.locator('button[data-key="29"][aria-pressed="true"]').waitFor({ timeout: 2000 });
+  await page.getByLabel('Pick keys by pressing them').uncheck();
+});
+
+await check('test page counts keys, and uses the switch report once it proves true', async () => {
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.waitForTimeout(100);
+  await page.keyboard.press('KeyQ');
+  await page.getByText('1/42 tested').waitFor();
+  await page.evaluate(() => { __kb.down = [12]; });
+  await page.keyboard.down('KeyA');
+  // A lost reply can hold the report back for 600 ms.
+  await page.waitForFunction(() => __kb.seen >= 2);
+  await page.keyboard.up('KeyA');
+  await page.evaluate(() => { __kb.down = [38]; }); // right Space alone, which the PC can't tell from the left one
+  await live(38, 'lit');
+  await page.waitForFunction(() => document.querySelectorAll('.tester .lit').length === 1);
+  await page.evaluate(() => { __kb.down = [32]; }); // a key that sends nothing
+  await live(32, 'lit');
+  await shot('7-test');
+  await page.evaluate(() => { __kb.down = []; });
+  await page.waitForFunction(() => !document.querySelector('.tester .lit'));
+  await page.evaluate(() => { __kb.mute = true; }); // the report stops: fall back to what the PC sees
+  await page.waitForTimeout(800);
+  await page.keyboard.press('KeyW');
+  await live(2, 'tested');
 });
 
 await check('sets one colour, and stores it', async () => {
-  await page.getByRole('button', { name: 'Lighting' }).first().click();
+  await page.getByRole('button', { name: 'Lights' }).first().click();
   await page.getByRole('button', { name: 'Blue', exact: true }).click();
   await page.locator('input[type=range]').first().fill('200');
-  await status('Saved on the keyboard');
+  await status('Saved');
   assert.deepEqual(await page.evaluate(() => __kb.stored), { 1: [200], 2: [1], 3: [127], 4: [165, 255] });
   await shot('3-lighting');
 });
@@ -135,8 +202,8 @@ await check('saves a macro in VIA format', async () => {
   await page.getByRole('button', { name: '+ Pause' }).click();
   await page.getByRole('button', { name: '+ Shortcut' }).click();
   await shot('4-macros');
-  await page.getByRole('button', { name: 'Save to keyboard' }).click();
-  await status('Saved on the keyboard');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await status('Saved');
   assert.deepEqual(await page.evaluate(() => [...__kb.macros.slice(0, 18)]), [104, 105, 1, 4, 49, 48, 48, 124, 1, 2, 0xe0, 1, 1, 6, 1, 3, 0xe0, 0]);
 });
 
@@ -145,7 +212,7 @@ await check('creates layout 2 with a switch key', async () => {
   await page.getByRole('button', { name: 'Create layout 2' }).click();
   await key(31).click();
   await shot('5-layout2');
-  await page.getByRole('button', { name: 'Put layout 2 on the keyboard' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
   await status('Layout 2 is on the keyboard');
   const map = await page.evaluate(() => __kb.map);
   assert.equal(map[44 + 31], 0x5203);
@@ -155,15 +222,15 @@ await check('creates layout 2 with a switch key', async () => {
 
 await check('saves a setup, restores the original, and switches back', async () => {
   await page.getByLabel('Setup name').fill('Gaming');
-  await page.getByRole('button', { name: "Save what's on the keyboard" }).click();
+  await page.getByRole('button', { name: 'Save current' }).click();
   const row = (name) => page.locator('.setups li', { hasText: name });
   await row('Gaming').getByText('On the keyboard').waitFor();
   await shot('6-setups');
-  await row('Before using this app').getByRole('button', { name: 'Load onto keyboard' }).click();
+  await row('Before using this app').getByRole('button', { name: 'Load', exact: true }).click();
   await status('“Before using this app” is on the keyboard');
   let s = await page.evaluate(() => ({ dead: __kb.map[32], l2: __kb.map.slice(132).some(Boolean), light: __kb.stored, m: __kb.macros.some(Boolean) }));
   assert.deepEqual(s, { dead: 0, l2: false, light: { 1: [132], 2: [13], 3: [127], 4: [32, 191] }, m: false });
-  await row('Gaming').getByRole('button', { name: 'Load onto keyboard' }).click();
+  await row('Gaming').getByRole('button', { name: 'Load', exact: true }).click();
   await status('“Gaming” is on the keyboard');
   s = await page.evaluate(() => [__kb.map[32], __kb.macros[0], __kb.stored[2][0]]);
   assert.deepEqual(s, [0xa9, 104, 1]);
@@ -188,7 +255,7 @@ await check('handles unplugging, and lost replies were retried', async () => {
 
 await check('the demo works, and leaves real backups alone', async () => {
   await page.getByRole('button', { name: 'Try the demo' }).click();
-  await status('Demo');
+  await status('Nothing here reaches a real keyboard');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage['rb40-studio.setups']).length), 3);
 });
 

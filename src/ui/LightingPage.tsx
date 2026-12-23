@@ -12,12 +12,7 @@ export function LightingPage({ value, onChange }: { value: Lighting; onChange: (
   const colour = toHex(value.hue, value.sat);
   return (
     <section class="panel lighting">
-      <header>
-        <div>
-          <h2>One colour</h2>
-          <p class="now">Pick a colour and every key lights up in it.</p>
-        </div>
-      </header>
+      <h2>One colour</h2>
       <div class="swatches">
         {SWATCHES.map(([name, hue, sat]) => (
           <button
@@ -42,7 +37,7 @@ export function LightingPage({ value, onChange }: { value: Lighting; onChange: (
       </label>
 
       <h2>Effects</h2>
-      <p class="now">Effects use the colour above where they can. The names come from similar keyboards, so a few may not match what you see.</p>
+      <p class="hint">Some names may not match your keyboard.</p>
       <div class="codes effects">
         {EFFECTS.map((name, i) => (
           <button type="button" key={i} class={value.effect === i ? 'code on' : 'code'} onClick={() => set({ effect: i })}>{name}</button>

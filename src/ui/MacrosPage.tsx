@@ -65,7 +65,7 @@ export function MacrosPage({ macros, size, legends, busy, onSave }: Props) {
       </nav>
       <div class="macro-edit">
         <h2>Macro {active}</h2>
-        <p class="now">Runs these steps in order. To use it, give a key “M{active}” on the Keys page.</p>
+        {steps.length === 0 && <p class="hint">Add a step, then put M{active} on a key.</p>}
         <ol>
           {steps.map((step, i) => (
             <li key={i}>
@@ -93,9 +93,9 @@ export function MacrosPage({ macros, size, legends, busy, onSave }: Props) {
         </div>
         {error && <p class="problem" role="alert">{error}</p>}
         <div class="row end">
-          <small>{used} of {size} bytes used by all macros</small>
+          <small>{Math.round((used / size) * 100)}% of memory used</small>
           <button type="button" disabled={!draft || busy} onClick={() => setDraft(null)}>Discard</button>
-          <button type="button" class="primary" disabled={!draft || !all || !!error || busy} onClick={() => { onSave(all!); setDraft(null); }}>Save to keyboard</button>
+          <button type="button" class="primary" disabled={!draft || !all || !!error || busy} onClick={() => { onSave(all!); setDraft(null); }}>Save</button>
         </div>
       </div>
     </section>

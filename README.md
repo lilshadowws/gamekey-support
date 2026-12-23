@@ -14,11 +14,12 @@ Settings are written to the keyboard itself, so nothing has to keep running afte
 
 ## What it does
 
-- **Keys**: change any of the 42 keys on six layers, including shortcuts, tap-hold keys and the optional knob, with undo.
+- **Keys**: change any of the 42 keys on six layers, including Fn keys, shortcuts, tap-hold keys and the optional knob, with undo.
 - **Layouts**: put a second full layout on the keyboard and switch with a key press, or keep any number of setups in the
   browser (or as files) and load one onto the keyboard with a click.
-- **Lighting**: one colour with brightness, or an effect with speed.
+- **Lights**: one colour with brightness, or an effect with speed.
 - **Macros**: 16 macros of text, keys, shortcuts and pauses. Text is converted for a German or US Windows layout.
+- **Test**: keys light up on screen as you press them. The same tester sits beside the key editor.
 
 ## Confirmed on a real RB40, and not
 
@@ -33,6 +34,8 @@ Not confirmed yet:
 - that **writing** works and survives unplugging (keys, lights, macros, knob)
 - that "Go to layer" keys behave as they do in QMK, which the second layout relies on
 - the effect names, taken from other keyboards with the same USB vendor ID
+- whether it reports switch presses over USB. If it doesn't, the tester uses the key presses the browser sees,
+  so keys that send nothing can't light up.
 - the maker's own keycodes, `0x7E00` and up. Names with a question mark are guesses from the shop's layout picture.
 
 There is no per-key colour: no command for it was found on this keyboard.

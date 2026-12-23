@@ -5,6 +5,8 @@ const NAMED: Record<string, number> = {
   CapsLock: 0x39, Insert: 0x49, Home: 0x4a, PageUp: 0x4b, Delete: 0x4c, End: 0x4d, PageDown: 0x4e, ArrowRight: 0x4f,
   ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, IntlBackslash: 0x64, ControlLeft: 0xe0, ShiftLeft: 0xe1, AltLeft: 0xe2,
   MetaLeft: 0xe3, ControlRight: 0xe4, ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7,
+  AudioVolumeMute: 0xa8, AudioVolumeUp: 0xa9, AudioVolumeDown: 0xaa, MediaTrackNext: 0xab, MediaTrackPrevious: 0xac,
+  MediaStop: 0xad, MediaPlayPause: 0xae, PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, ContextMenu: 0x65,
 };
 
 export function usbCode(browserCode: string): number | undefined {

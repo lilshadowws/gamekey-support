@@ -1,46 +1,38 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { describe, KC_NO, keyGroups, layerTap, modNames, modTap, withMods, type Legends } from '../protocol/keycodes';
-import type { Knob } from '../protocol/keyboard';
+import { useMemo, useState } from 'preact/hooks';
+import { usePresses } from '../presses';
+import type { Keyboard, Knob } from '../protocol/keyboard';
+import { describe, KC_NO, keyGroups, layerTap, modNames, modTap, RANGES, tapPart, withMods, type Legends } from '../protocol/keycodes';
 import { RB40 } from '../rb40';
 import { hasSecondLayout, LAYER_NAMES, layerName, layoutOf, LAYERS_PER_LAYOUT, type Setup } from '../setup';
 import { Board } from './Board';
 import { KeySelect } from './KeySelect';
-import { usbCode } from './physical';
+import { Tester } from './Tester';
 
 type Target = { kind: 'key'; index: number } | { kind: 'knob'; side: keyof Knob };
 
 interface Props {
+  kb: Keyboard;
   setup: Setup;
   legends: Legends;
-  macroCount: number;
   busy: boolean;
   canUndo: boolean;
   onUndo: () => void;
   onKey: (layer: number, index: number, code: number) => void;
   onKnob: (layer: number, side: keyof Knob, code: number) => void;
+  onCreateLayout: () => void;
 }
 
-export function KeysPage({ setup, legends, macroCount, busy, canUndo, onUndo, onKey, onKnob }: Props) {
+export function KeysPage({ kb, setup, legends, busy, canUndo, onUndo, onKey, onKnob, onCreateLayout }: Props) {
   const [layer, setLayer] = useState(0);
   const [target, setTarget] = useState<Target | null>(null);
-  const [byPress, setByPress] = useState(false);
-  const second = hasSecondLayout(setup.keymap);
+  const [follow, setFollow] = useState(false);
+  const layout = layoutOf(layer);
+  const missing = layout === 1 && !hasSecondLayout(setup.keymap);
 
-  useEffect(() => {
-    if (!byPress) return;
-    const onDown = (e: KeyboardEvent) => {
-      const code = usbCode(e.code);
-      if (code === undefined) return;
-      e.preventDefault();
-      const base = setup.keymap[layoutOf(layer) * LAYERS_PER_LAYOUT];
-      // A tap-hold key such as Space sends its plain key, so compare that part too.
-      let index = base.indexOf(code);
-      if (index < 0) index = base.findIndex((c) => c >= 0x2000 && c < 0x5000 && (c & 0xff) === code);
-      if (index >= 0) setTarget({ kind: 'key', index });
-    };
-    window.addEventListener('keydown', onDown, true);
-    return () => window.removeEventListener('keydown', onDown, true);
-  }, [byPress, setup.keymap, layer]);
+  const presses = usePresses(kb, setup.keymap, busy, (index) => {
+    // Typing in the search box must not move the selection.
+    if (follow && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName ?? '')) setTarget({ kind: 'key', index });
+  });
 
   const current = target === null ? null : target.kind === 'key' ? setup.keymap[layer][target.index] : setup.knob[layer][target.side];
   const assign = (code: number) => {
@@ -50,79 +42,85 @@ export function KeysPage({ setup, legends, macroCount, busy, canUndo, onUndo, on
   };
 
   return (
-    <>
-      <div class="toolbar">
-        <div class="layers" role="group" aria-label="Layer">
-          {[0, 1].map((layout) => (
-            <div class="layer-set" key={layout}>
-              <span class="set-name">Layout {layout + 1}{layout === 1 && !second ? ' (empty)' : ''}</span>
-              {LAYER_NAMES.map((name, i) => {
-                const n = layout * LAYERS_PER_LAYOUT + i;
-                return (
-                  <button type="button" key={n} class={layer === n ? 'tab on' : 'tab'} aria-pressed={layer === n} title={`Layer ${n}`} onClick={() => setLayer(n)}>
-                    {name} <small>{n}</small>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <button type="button" disabled={!canUndo || busy} onClick={onUndo}>Undo</button>
-      </div>
-
-      <Board
-        codes={setup.keymap[layer]}
-        legends={legends}
-        selected={target?.kind === 'key' ? target.index : null}
-        onSelect={(index) => setTarget({ kind: 'key', index })}
-      />
-
-      <div class="under-board">
-        <label class="check">
-          <input type="checkbox" checked={byPress} onChange={(e) => { setByPress(e.currentTarget.checked); e.currentTarget.blur(); }} />
-          Select a key by pressing it on the keyboard
-        </label>
-        <span class="knob">
-          Knob, if you have one fitted:
-          {(['left', 'right'] as const).map((side) => {
-            const d = describe(setup.knob[layer][side], legends);
-            return (
-              <button type="button" key={side} class={target?.kind === 'knob' && target.side === side ? 'on' : ''} title={d.title} onClick={() => setTarget({ kind: 'knob', side })}>
-                {side === 'left' ? '↺' : '↻'} {d.label || 'nothing'}
+    <div class="studio">
+      <div class="editor">
+        <div class="bar">
+          <div class="segment" role="group" aria-label="Layout">
+            {[0, 1].map((n) => (
+              <button type="button" key={n} class={layout === n ? 'on' : ''} aria-pressed={layout === n} onClick={() => setLayer(n * LAYERS_PER_LAYOUT + (layer % LAYERS_PER_LAYOUT))}>
+                Layout {n + 1}
               </button>
-            );
-          })}
-        </span>
-      </div>
+            ))}
+          </div>
+          <div class="segment" role="group" aria-label="Layer">
+            {LAYER_NAMES.map((name, i) => {
+              const n = layout * LAYERS_PER_LAYOUT + i;
+              return (
+                <button type="button" key={n} class={layer === n ? 'on' : ''} aria-pressed={layer === n} title={`Layer ${n}`} onClick={() => setLayer(n)}>
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" class="ghost push" disabled={!canUndo || busy} onClick={onUndo}>Undo</button>
+        </div>
 
-      {target === null || current === null ? (
-        <p class="empty">Click a key on the board, then choose what it should do.</p>
-      ) : (
-        <Picker
-          heading={`${target.kind === 'knob' ? `Knob ${target.side}` : 'This key'} on ${layerName(layer)}`}
-          current={current}
-          legends={legends}
-          macroCount={macroCount}
-          busy={busy}
-          onPick={assign}
-          capturing={byPress}
-        />
-      )}
-    </>
+        {missing ? (
+          <div class="call">
+            <h2>Layout 2 is empty</h2>
+            <button type="button" class="primary big" onClick={onCreateLayout}>Create it</button>
+          </div>
+        ) : (
+          <>
+            <Board
+              codes={setup.keymap[layer]}
+              legends={legends}
+              selected={target?.kind === 'key' ? target.index : null}
+              onSelect={(index) => setTarget({ kind: 'key', index })}
+            />
+            <div class="bar">
+              <label class="switch">
+                <input type="checkbox" checked={follow} onChange={(e) => { setFollow(e.currentTarget.checked); e.currentTarget.blur(); }} />
+                <span>Pick keys by pressing them</span>
+              </label>
+              <div class="knob push">
+                <span>Knob</span>
+                {(['left', 'right'] as const).map((side) => {
+                  const d = describe(setup.knob[layer][side], legends);
+                  return (
+                    <button type="button" key={side} class={target?.kind === 'knob' && target.side === side ? 'on' : ''} title={`Turn ${side}: ${d.title}`} onClick={() => setTarget({ kind: 'knob', side })}>
+                      {side === 'left' ? '↺' : '↻'} {d.label || 'None'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {target === null || current === null ? (
+              <p class="empty">Click a key to change it</p>
+            ) : (
+              <Picker key={target.kind === 'key' ? target.index : target.side} name={target.kind === 'knob' ? `Knob ${target.side}` : null} current={current} layer={layer} legends={legends} macroCount={kb.macroCount} busy={busy} onPick={assign} />
+            )}
+          </>
+        )}
+      </div>
+      <aside>
+        <Tester presses={presses} keymap={setup.keymap} legends={legends} />
+      </aside>
+    </div>
   );
 }
 
 interface PickerProps {
-  heading: string;
+  name: string | null;
   current: number;
+  layer: number;
   legends: Legends;
   macroCount: number;
   busy: boolean;
-  capturing: boolean;
   onPick: (code: number) => void;
 }
 
-function Picker({ heading, current, legends, macroCount, busy, capturing, onPick }: PickerProps) {
+function Picker({ name, current, layer, legends, macroCount, busy, onPick }: PickerProps) {
   const groups = useMemo(() => keyGroups(RB40.layers, macroCount), [macroCount]);
   const [tab, setTab] = useState('Basic');
   const [query, setQuery] = useState('');
@@ -138,21 +136,19 @@ function Picker({ heading, current, legends, macroCount, busy, capturing, onPick
   return (
     <section class="panel picker" aria-label="Choose a function">
       <header>
-        <div>
-          <h2>{heading}</h2>
-          <p class="now">Now: <b>{describe(current, legends).title}</b></p>
-        </div>
-        <button type="button" disabled={busy || current === KC_NO} onClick={() => onPick(KC_NO)}>Do nothing</button>
+        <h2>{name && <small>{name}</small>}{describe(current, legends).title}</h2>
+        <button type="button" class="ghost" disabled={busy || current === KC_NO} onClick={() => onPick(KC_NO)}>Clear</button>
       </header>
       <div class="picker-bar">
         <div class="tabs">
-          {[...groups.map((g) => g.name), 'Shortcuts & tap-hold'].map((name) => (
-            <button type="button" key={name} class={tab === name && !q ? 'tab on' : 'tab'} onClick={() => { setTab(name); setQuery(''); }}>{name}</button>
+          {[...groups.map((g) => g.name), 'Combos'].map((t) => (
+            <button type="button" key={t} class={tab === t && !q ? 'tab on' : 'tab'} onClick={() => { setTab(t); setQuery(''); }}>{t}</button>
           ))}
         </div>
-        <input type="search" placeholder={capturing ? 'Turn off key pressing to search' : 'Search functions'} disabled={capturing} value={query} onInput={(e) => setQuery(e.currentTarget.value)} aria-label="Search functions" />
+        <input type="search" placeholder="Search" value={query} onInput={(e) => setQuery(e.currentTarget.value)} aria-label="Search functions" />
       </div>
-      {tab === 'Shortcuts & tap-hold' && !q ? (
+      {!name && <FnChoice current={current} layer={layer} legends={legends} busy={busy} onPick={onPick} />}
+      {tab === 'Combos' && !q ? (
         <Composer legends={legends} busy={busy} onPick={onPick} />
       ) : (
         <>
@@ -174,6 +170,28 @@ function Picker({ heading, current, legends, macroCount, busy, capturing, onPick
   );
 }
 
+/** Fn keys for the layout being edited. A knob can't be held, so it doesn't get them. */
+function FnChoice({ current, layer, legends, busy, onPick }: Pick<PickerProps, 'current' | 'layer' | 'legends' | 'busy' | 'onPick'>) {
+  const main = layoutOf(layer) * LAYERS_PER_LAYOUT;
+  const tap = tapPart(current);
+  const choices = [1, 2]
+    .map((i) => ({ name: LAYER_NAMES[i], to: main + i }))
+    .filter(({ to }) => to !== layer)
+    .flatMap(({ name, to }) => [
+      { code: RANGES.momentary + to, label: name, title: `${name} while held` },
+      ...(tap === null ? [] : [{ code: layerTap(to, tap), label: `${describe(tap, legends).label}, hold for ${name}`, title: `Tap: ${describe(tap, legends).title}. Hold: ${name}` }]),
+    ]);
+  return (
+    <div class="codes fn" role="group" aria-label="Fn key">
+      {choices.map((c) => (
+        <button type="button" key={c.code} class={c.code === current ? 'code on' : 'code'} title={c.title} aria-pressed={c.code === current} disabled={busy} onClick={() => onPick(c.code)}>
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const MOD_BITS = [['Ctrl', 1], ['Shift', 2], ['Alt', 4], ['Win', 8]] as const;
 
 function Composer({ legends, busy, onPick }: { legends: Legends; busy: boolean; onPick: (code: number) => void }) {
@@ -189,8 +207,8 @@ function Composer({ legends, busy, onPick }: { legends: Legends; busy: boolean; 
     <div class="composer">
       <div class="tabs">
         <button type="button" class={kind === 'shortcut' ? 'tab on' : 'tab'} onClick={() => setKind('shortcut')}>Shortcut</button>
-        <button type="button" class={kind === 'mod' ? 'tab on' : 'tab'} onClick={() => setKind('mod')}>Tap for key, hold for modifier</button>
-        <button type="button" class={kind === 'layer' ? 'tab on' : 'tab'} onClick={() => setKind('layer')}>Tap for key, hold for layer</button>
+        <button type="button" class={kind === 'mod' ? 'tab on' : 'tab'} onClick={() => setKind('mod')}>Tap key, hold modifier</button>
+        <button type="button" class={kind === 'layer' ? 'tab on' : 'tab'} onClick={() => setKind('layer')}>Tap key, hold layer</button>
       </div>
       <div class="row">
         {kind === 'layer' ? (

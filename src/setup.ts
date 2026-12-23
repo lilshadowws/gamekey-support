@@ -69,7 +69,7 @@ export const LAYER_NAMES = ['Main', 'Fn', 'Fn 2'];
 export const layoutOf = (layer: number) => Math.floor(layer / LAYERS_PER_LAYOUT);
 
 export function layerName(layer: number): string {
-  return `Layout ${layoutOf(layer) + 1}, ${LAYER_NAMES[layer % LAYERS_PER_LAYOUT]}`;
+  return `Layout ${layoutOf(layer) + 1} ${LAYER_NAMES[layer % LAYERS_PER_LAYOUT]}`;
 }
 
 export const hasSecondLayout = (keymap: number[][]) => keymap.slice(LAYERS_PER_LAYOUT).some((l) => l.some((c) => c > 1));

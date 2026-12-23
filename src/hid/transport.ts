@@ -36,6 +36,8 @@ function echoedBytes(bytes: number[]): number {
     case 0x14: // encoder: layer, id, direction
     case 0x15:
       return 4;
+    case 0x02: // keyboard value: id
+      return 2;
     case 0x07: // lighting: channel, value
     case 0x08:
       return 3;
